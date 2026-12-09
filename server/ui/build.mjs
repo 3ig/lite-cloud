@@ -6,12 +6,13 @@
 //   src/share.tsx -> share.js  the public share page (share.html)
 //   src/theme.ts  -> theme.js  tiny blocking script in <head>: applies the theme before first paint
 //   src/app.css   -> app.css   all styles, both pages
+//   src/sw.ts     -> sw.js     the service worker (served at /sw.js): receives shared files
 import * as esbuild from 'esbuild';
 
 const watch = process.argv.includes('--watch');
 
 const options = {
-  entryPoints: ['src/app.tsx', 'src/share.tsx', 'src/theme.ts', 'src/app.css'],
+  entryPoints: ['src/app.tsx', 'src/share.tsx', 'src/theme.ts', 'src/app.css', 'src/sw.ts'],
   outdir: '../internal/server/web/static',
   bundle: true,
   minify: true,

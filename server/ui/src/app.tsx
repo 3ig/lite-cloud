@@ -12,6 +12,7 @@ import { Shell } from './app/Shell';
 import { auth, loadUpdate, server, user } from './app/state';
 import { notePendingUploads } from './app/uploads';
 import { loadBrand, setBrand } from './lib/brand';
+import { receiveSharedFiles, registerServiceWorker } from './app/shareTarget';
 
 async function boot(): Promise<void> {
   try {
@@ -22,6 +23,7 @@ async function boot(): Promise<void> {
     auth.value = 'signed-in';
     notePendingUploads();
     loadUpdate();
+    receiveSharedFiles();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { auth.value = 'signed-out'; loadBrand(); return; }
     auth.value = 'signed-out';
@@ -47,5 +49,7 @@ function App() {
     </>
   );
 }
+
+registerServiceWorker();
 
 render(<App />, document.getElementById('root')!);

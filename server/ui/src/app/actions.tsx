@@ -89,11 +89,14 @@ export async function deleteEntry(e: Entry): Promise<void> {
 
 // ---- folder picker ----
 
-function pickFolder(title: string, start: string, exclude: string | null): Promise<string | null> {
-  return openDialog<string | null>(done => <FolderPicker title={title} start={start} exclude={exclude} done={done} />, null);
+interface PickOpts { description?: string; confirm?: string }
+
+/** Ask for a folder, starting in start; exclude (and what's inside it) can't be chosen. */
+export function pickFolder(title: string, start: string, exclude: string | null, opts: PickOpts = {}): Promise<string | null> {
+  return openDialog<string | null>(done => <FolderPicker title={title} start={start} exclude={exclude} opts={opts} done={done} />, null);
 }
 
-function FolderPicker({ title, start, exclude, done }: { title: string; start: string; exclude: string | null; done: (v: string | null) => void }) {
+function FolderPicker({ title, start, exclude, opts, done }: { title: string; start: string; exclude: string | null; opts: PickOpts; done: (v: string | null) => void }) {
   const [cur, setCur] = useState(start);
   const [dirs, setDirs] = useState<Entry[] | null>(null);
   useEffect(() => {
@@ -106,10 +109,10 @@ function FolderPicker({ title, start, exclude, done }: { title: string; start: s
   }, [cur]);
   const blocked = !!exclude && (cur === exclude || cur.startsWith(exclude + '/'));
   return (
-    <Dialog title={title} description="Choose the folder to move it to." onClose={() => done(null)}
+    <Dialog title={title} description={opts.description ?? 'Choose the folder to move it to.'} onClose={() => done(null)}
       footer={<>
         <Button variant="outline" onClick={() => done(null)}>Cancel</Button>
-        <Button disabled={blocked} onClick={() => done(cur)}>Move here</Button>
+        <Button disabled={blocked} onClick={() => done(cur)}>{opts.confirm ?? 'Move here'}</Button>
       </>}>
       <div class="picker">
         <div class="picker-head">

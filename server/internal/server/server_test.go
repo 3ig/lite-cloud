@@ -867,6 +867,91 @@ func TestBranding(t *testing.T) {
 	}
 }
 
+// The web app manifest follows the branding, and the service worker and share
+// target are served from the root, where the PWA needs them.
+func TestPWA(t *testing.T) {
+	e := newTestEnv(t)
+	manifest := func() map[string]any {
+		resp := e.do("GET", "/manifest.webmanifest", nil, nil, false)
+		expect(t, resp, 200)
+		if ct := resp.Header.Get("Content-Type"); ct != "application/manifest+json" {
+			t.Fatalf("manifest content type %q", ct)
+		}
+		var m map[string]any
+		readJSON(t, resp, &m)
+		return m
+	}
+	m := manifest()
+	if m["name"] != "lite-cloud" || m["short_name"] != "lite-cloud" || m["theme_color"] != "#18181b" ||
+		m["display"] != "standalone" || m["start_url"] != "/" || m["scope"] != "/" {
+		t.Fatalf("default manifest: %v", m)
+	}
+	st, _ := m["share_target"].(map[string]any)
+	if st["action"] != "/share-target" || st["method"] != "POST" || st["enctype"] != "multipart/form-data" {
+		t.Fatalf("share_target: %v", st)
+	}
+	// Every icon it lists is served, and there is a maskable one.
+	maskable := false
+	for _, ic := range m["icons"].([]any) {
+		ic := ic.(map[string]any)
+		maskable = maskable || ic["purpose"] == "maskable"
+		resp := e.do("GET", ic["src"].(string), nil, nil, false)
+		expect(t, resp, 200)
+		resp.Body.Close()
+	}
+	if !maskable {
+		t.Fatal("no maskable icon")
+	}
+
+	// Branding changes show up in the manifest.
+	resp := e.do("PUT", "/api/settings/branding", map[string]any{"name": "The Smith Family Cloud", "accent": "teal"}, nil, true)
+	expect(t, resp, 200)
+	resp.Body.Close()
+	if m := manifest(); m["name"] != "The Smith Family Cloud" || m["short_name"] != "The Smith Fa" || m["theme_color"] != "#009689" {
+		t.Fatalf("branded manifest: %v", m)
+	}
+	resp = e.do("PUT", "/api/settings/branding", map[string]any{"accent": "#ABCDEF"}, nil, true)
+	expect(t, resp, 200)
+	resp.Body.Close()
+	if m := manifest(); m["theme_color"] != "#abcdef" {
+		t.Fatalf("custom colour manifest: %v", m)
+	}
+
+	// The index page links the manifest and allows the worker; the share page doesn't link it.
+	page := e.do("GET", "/", nil, nil, false)
+	if csp := page.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "worker-src 'self'") || !strings.Contains(csp, "manifest-src 'self'") {
+		t.Fatalf("CSP: %s", csp)
+	}
+	if body := bodyString(page); !strings.Contains(body, `<link rel="manifest" href="/manifest.webmanifest">`) {
+		t.Fatalf("index does not link the manifest:\n%s", body)
+	}
+	share, _ := webFS.ReadFile("web/share.html")
+	if strings.Contains(string(share), "manifest") {
+		t.Fatal("share.html links the manifest")
+	}
+
+	// The service worker is served at the root as JavaScript, never cached stale.
+	sw := e.do("GET", "/sw.js", nil, nil, false)
+	expect(t, sw, 200)
+	if ct := sw.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
+		t.Fatalf("sw.js content type %q", ct)
+	}
+	if sw.Header.Get("Service-Worker-Allowed") != "/" || sw.Header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("sw.js headers: %v", sw.Header)
+	}
+	if body := bodyString(sw); !strings.Contains(body, "/share-target") {
+		t.Fatal("sw.js does not handle the share target")
+	}
+
+	// A share that reaches the server (no service worker) lands on the app with a note.
+	resp = e.do("POST", "/share-target", "", map[string]string{"Content-Type": "multipart/form-data; boundary=x"}, false)
+	expect(t, resp, 200)
+	resp.Body.Close()
+	if u := resp.Request.URL; u.Path != "/" || u.Query().Get("share-target") != "failed" {
+		t.Fatalf("share-target fallback went to %s", u)
+	}
+}
+
 // Failed logins lock out the client address quickly, but a username only after
 // many failures, so one attacker can't lock a user out of the web UI.
 func TestLoginLimitPerAddressAndUser(t *testing.T) {

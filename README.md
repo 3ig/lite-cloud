@@ -27,6 +27,8 @@ app tokens and share links, in a small SQLite file.
 - Thumbnails: images in pure Go, video, audio covers and HEIC via ffmpeg if installed
 - Share links for a file or folder: 128-bit tokens, optional expiry and password,
   preview, download, zip of a folder
+- Installable as an app from the browser (a PWA): add it to the home screen for its own
+  icon and window, and on Android share files into it from any app's share sheet
 - App tokens (revocable) for the Android app, scripts and WebDAV
 - WebDAV at `/dav/`
 - Path safety: all access goes through Go's `os.Root`, so `../` and symlinks can't
@@ -60,6 +62,16 @@ export LITE_CLOUD_DATA_ROOT=/tmp/lc/files LITE_CLOUD_BASE_URL=http://localhost:8
   LITE_CLOUD_UPLOAD_DIR=/tmp/lc/uploads LITE_CLOUD_TRASH_DIR=/tmp/lc/trash
 ./lite-cloud user add me && ./lite-cloud serve
 ```
+
+## Install on a phone
+
+Open the web UI in Chrome on Android and choose **Install app** (or **Add to Home
+screen**) from the menu; on an iPhone, use Safari's **Share → Add to Home Screen**. It
+then opens in its own window with its own icon, named after your instance. On Android
+the installed app also appears in the share sheet: share photos or other files to it,
+pick a folder, and they upload. Installing needs HTTPS (or `localhost`); see
+[docs/reverse-proxy.md](docs/reverse-proxy.md). This is in addition to the native
+Android app that is planned.
 
 ## Releases
 

@@ -213,6 +213,24 @@ optional; an empty string resets that field to its default. The name has at most
 `GET /brand.css` (no authentication) is the matching stylesheet. Every page loads
 it after `app.css`.
 
+### Installable web app (PWA)
+
+These routes need no authentication and are used by browsers, not by API clients.
+
+- `GET /manifest.webmanifest`: the web app manifest (`application/manifest+json`),
+  linked from the web UI's page. `name` is the instance name, `short_name` its first
+  12 characters, `theme_color` the accent as `#rrggbb`. It lists the icons under
+  `/static/` and a `share_target`, so an installed app shows up in Android's share
+  sheet.
+- `GET /sw.js`: the service worker, scope `/`. It caches no API responses or
+  files. Its only job is the share target below.
+- `POST /share-target` (`multipart/form-data`, files in the `files` field): where
+  the share sheet sends shared files. The service worker answers it in the browser:
+  it keeps the files and opens `/?share-target=1`, where the app asks which folder
+  to upload them into, then uploads them with the normal chunked uploads. If the
+  POST reaches the server (no service worker installed yet), the server answers
+  `303` to `/?share-target=failed` and the app says the share didn't arrive.
+
 ### `GET /api/update`
 
 Whether a newer server release exists. The server asks GitHub once a day (first
