@@ -1,0 +1,44 @@
+[Unit]
+Description=lite-cloud file server
+Documentation=https://github.com/3ig/lite-cloud
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lite-cloud
+Group=lite-cloud
+ExecStart=/usr/local/bin/lite-cloud -config /etc/lite-cloud/config.toml serve
+Restart=on-failure
+RestartSec=3
+
+# Bind port 80 without running as root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# /var/lib/lite-cloud and /var/cache/lite-cloud, owned by the service user.
+StateDirectory=lite-cloud
+CacheDirectory=lite-cloud
+UMask=0022
+
+# Hardening. In an unprivileged LXC without "nesting" some of these can fail
+# with status 226/NAMESPACE; if that happens, comment out the Protect*/Private*
+# lines (or enable nesting on the container).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/mnt/datadisk
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+# A small LXC: keep memory in check (thumbnailing big photos is the peak).
+MemoryHigh=300M
+MemoryMax=400M
+Environment=GOMEMLIMIT=250MiB
+
+[Install]
+WantedBy=multi-user.target

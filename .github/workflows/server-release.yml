@@ -1,0 +1,43 @@
+name: server-release
+
+# Push a tag like "server-v0.1.0" to build and publish release binaries.
+on:
+  push:
+    tags: ["server-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Test
+        run: go vet ./... && go test -count=1 ./...
+      - name: Build
+        run: |
+          VERSION="${GITHUB_REF_NAME#server-}"
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            name="lite-cloud-${VERSION}-linux-${arch}"
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X github.com/3ig/lite-cloud/server/internal/server.Version=${VERSION}" \
+              -o "dist/${name}/lite-cloud" ./cmd/lite-cloud
+            cp ../deploy/lite-cloud.service ../deploy/config.example.toml ../deploy/INSTALL.md "dist/${name}/"
+            tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          done
+          cd dist && sha256sum *.tar.gz > SHA256SUMS
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "lite-cloud server ${GITHUB_REF_NAME#server-}" \
+            --generate-notes dist/*.tar.gz dist/SHA256SUMS

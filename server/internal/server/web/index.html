@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6feb">
+<title>lite-cloud</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="login-form" class="card">
+    <h1>lite-cloud</h1>
+    <label>Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="error" id="login-error"></p>
+    <button class="primary" type="submit">Sign in</button>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header class="topbar">
+    <button class="icon-btn" id="nav-btn" aria-label="Menu">☰</button>
+    <nav class="crumbs" id="crumbs"></nav>
+    <button class="icon-btn" id="search-btn" aria-label="Search">⌕</button>
+  </header>
+  <div class="searchbar hidden" id="searchbar">
+    <input id="search-input" type="search" placeholder="Search this folder and below" autocomplete="off">
+    <button class="icon-btn" id="search-close" aria-label="Close search">✕</button>
+  </div>
+  <aside class="drawer hidden" id="drawer">
+    <div class="drawer-panel">
+      <div class="drawer-user" id="drawer-user"></div>
+      <a href="#/" data-nav="files">📁 Files</a>
+      <a href="#!shares" data-nav="shares">🔗 Share links</a>
+      <a href="#!trash" data-nav="trash">🗑 Trash</a>
+      <a href="#!settings" data-nav="settings">⚙ Settings</a>
+      <button id="logout-btn" class="link">⎋ Sign out</button>
+    </div>
+  </aside>
+  <main id="main">
+    <div class="toolbar" id="toolbar">
+      <button id="upload-btn" class="primary">⬆ Upload</button>
+      <button id="mkdir-btn">＋ Folder</button>
+      <span class="spacer"></span>
+      <label class="toggle"><input type="checkbox" id="show-hidden"> hidden</label>
+      <select id="sort-select" aria-label="Sort">
+        <option value="name">Name</option>
+        <option value="mtime">Newest</option>
+        <option value="size">Largest</option>
+      </select>
+    </div>
+    <div id="view"></div>
+  </main>
+  <input type="file" id="file-input" multiple class="hidden">
+  <div class="uploads hidden" id="uploads">
+    <div class="uploads-head"><span id="uploads-title">Uploads</span><button class="icon-btn" id="uploads-close" aria-label="Hide">✕</button></div>
+    <div id="uploads-list"></div>
+  </div>
+  <div class="drop hidden" id="drop">Drop files to upload</div>
+</div>
+
+<div id="sheet" class="sheet hidden"><div class="sheet-panel" id="sheet-panel"></div></div>
+<div id="viewer" class="viewer hidden"></div>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/common.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

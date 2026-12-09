@@ -1,0 +1,42 @@
+# lite-cloud configuration (/etc/lite-cloud/config.toml)
+# All directories must be absolute paths.
+
+# The folder that is served. The filesystem is the only source of truth:
+# files copied in over SMB show up on the next listing, no rescan needed.
+data_root = "/mnt/datadisk/files"
+
+# Address to listen on. Port 80 needs CAP_NET_BIND_SERVICE (see the unit).
+listen = ":80"
+
+# Public URL (used for share links; https makes cookies Secure).
+base_url = "https://cloud.example.com"
+
+# SQLite database with users, app tokens and share links.
+state_dir = "/var/lib/lite-cloud"
+
+# Generated thumbnails. Safe to delete at any time.
+cache_dir = "/var/cache/lite-cloud"
+
+# Partial uploads and the trash. Keep both on the SAME filesystem as
+# data_root but outside it (outside the Samba share too): then finishing an
+# upload and deleting are instant renames. A trash on another filesystem is
+# refused; an upload dir on another filesystem works but finished uploads get
+# copied once.
+upload_dir = "/mnt/datadisk/.lite-cloud/uploads"
+trash_dir = "/mnt/datadisk/.lite-cloud/trash"
+
+# Days a deleted item stays in the trash.
+trash_days = 30
+
+# ffmpeg for video/audio/HEIC thumbnails: "" = find in PATH, "off" = disable.
+ffmpeg = ""
+
+# Reverse proxies whose X-Forwarded-For is trusted (login rate limiting and
+# logs use the real client address). Nginx Proxy Manager:
+trusted_proxies = ["192.168.1.10"]
+
+# Log every request (journald). Errors are always logged.
+log_requests = false
+
+# WebDAV at /dav/ (username + password or app token).
+webdav = true
