@@ -149,14 +149,19 @@ type credentials struct {
 func (s *Server) checkLogin(w http.ResponseWriter, r *http.Request, c credentials) (*store.User, bool) {
 	ipKey := "ip:" + s.clientIP(r)
 	userKey := "user:" + strings.ToLower(c.Username)
-	if blocked, d := s.loginLimit.blocked(ipKey, userKey); blocked {
+	if blocked, d := s.loginLimit.blocked(ipKey); blocked {
+		tooMany(w, d)
+		return nil, false
+	}
+	if blocked, d := s.userLimit.blocked(userKey); blocked {
 		tooMany(w, d)
 		return nil, false
 	}
 	u, err := s.store.CheckPassword(c.Username, c.Password)
 	if err != nil {
 		if errors.Is(err, store.ErrBadPassword) {
-			s.loginLimit.fail(ipKey, userKey)
+			s.loginLimit.fail(ipKey)
+			s.userLimit.fail(userKey)
 			s.log.Warn("login failed", "user", c.Username, "ip", s.clientIP(r))
 			writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid username or password")
 			return nil, false
@@ -164,7 +169,7 @@ func (s *Server) checkLogin(w http.ResponseWriter, r *http.Request, c credential
 		s.fail(w, r, err)
 		return nil, false
 	}
-	s.loginLimit.reset(userKey)
+	s.userLimit.reset(userKey)
 	return u, true
 }
 

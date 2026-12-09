@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -287,8 +288,20 @@ func (s *Store) ListUsers() ([]User, error) {
 	return out, rows.Err()
 }
 
-// dummyHash makes failed logins for unknown users cost as much as real ones.
-var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("lite-cloud-dummy"), bcrypt.MinCost)
+// dummyHash makes failed logins for unknown users cost as much as real ones,
+// so response times don't reveal which usernames exist. It is made on first
+// use, at the same cost as real hashes (BcryptCost can change in tests).
+var (
+	dummyOnce sync.Once
+	dummyHash []byte
+)
+
+func decoyHash() []byte {
+	dummyOnce.Do(func() {
+		dummyHash, _ = bcrypt.GenerateFromPassword([]byte("lite-cloud-dummy"), BcryptCost)
+	})
+	return dummyHash
+}
 
 // CheckPassword verifies credentials and returns the user.
 func (s *Store) CheckPassword(username, password string) (*User, error) {
@@ -297,7 +310,7 @@ func (s *Store) CheckPassword(username, password string) (*User, error) {
 	var c int64
 	err := s.db.QueryRow(`SELECT id,username,password_hash,created_at FROM users WHERE username=?`, username).Scan(&u.ID, &u.Username, &h, &c)
 	if errors.Is(err, sql.ErrNoRows) {
-		bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+		bcrypt.CompareHashAndPassword(decoyHash(), []byte(password))
 		return nil, ErrBadPassword
 	}
 	if err != nil {

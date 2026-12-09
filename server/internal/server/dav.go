@@ -93,6 +93,11 @@ func (s *Server) davHandler() http.Handler {
 			http.Error(w, "authentication required", http.StatusUnauthorized)
 			return
 		}
+		// Files read through WebDAV get the same sandbox as /api/fs/download:
+		// an HTML or SVG file opened in a browser must not run scripts on our
+		// origin (where the web UI's session cookie lives).
+		w.Header().Set("Content-Security-Policy", fileCSP)
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		if r.URL.Path == "/dav" {
 			r.URL.Path = "/dav/"
 		}

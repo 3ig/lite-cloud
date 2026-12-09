@@ -36,7 +36,9 @@ changed or removed by other means (Samba, shell) show up on the next request. Th
 is no change feed, so clients refresh by listing again.
 
 **JSON.** Request bodies are JSON (`Content-Type: application/json`, at most 1 MiB)
-unless noted otherwise. Unknown fields in a request body are an error. Responses
+unless noted otherwise. The `Content-Type` header is required: a JSON body sent
+with any other type is refused with `415 unsupported_media_type` (this stops
+cross-site HTML forms from posting to the API). Unknown fields in a request body are an error. Responses
 are UTF-8 JSON with `Cache-Control: no-store`. Times are RFC 3339 strings in UTC
 (`"2026-12-09T10:21:28Z"`). Entry times have millisecond precision. Sizes are bytes
 (64-bit integers).
@@ -96,9 +98,12 @@ should then send the user back to its login screen.
 ### Login rate limit
 
 Failed logins are counted per client IP and per username. After **10 failures in
-15 minutes** further attempts get `429 too_many_requests` with a `Retry-After`
-header (seconds), even with the right password, until the window ends. A
-successful login clears the per-username counter.
+15 minutes from one IP**, or **50 failures in 15 minutes for one username** (from
+any IPs), further attempts get `429 too_many_requests` with a `Retry-After`
+header (seconds), even with the right password, until the window ends. The
+higher per-username limit only slows guessing spread over many addresses, so
+one attacker can't lock a user out. A successful login clears the per-username
+counter.
 
 ### `POST /api/auth/token` — log in and get an app token (apps)
 
@@ -597,6 +602,7 @@ for mounting on a computer:
 | 400 | `weak_password` | New password shorter than 8 characters |
 | 401 | `unauthorized` | No valid credential |
 | 401 | `invalid_credentials` | Wrong username or password |
+| 415 | `unsupported_media_type` | Request body without `Content-Type: application/json` |
 | 401 | `share_locked` | Share link needs its password (`/s/{token}/unlock`) |
 | 401 | `invalid_password` | Wrong share link password |
 | 403 | `csrf` | Cookie-authenticated change without `X-LC-CSRF` |

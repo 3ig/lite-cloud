@@ -248,6 +248,10 @@ func scale(src image.Image, size int) image.Image {
 	return dst
 }
 
+// ffmpegFormats are the demuxers ffmpeg may use for thumbnails. "mov" also
+// covers MP4, M4A, 3GP, HEIC and AVIF.
+const ffmpegFormats = "mov,mp4,m4a,3gp,matroska,webm,avi,asf,flv,mpeg,mpegts,mpegvideo,mp3,ogg,flac,aac,wav"
+
 // ffmpegThumb pipes the already-open file to ffmpeg as /dev/fd/3, so ffmpeg
 // never resolves a path inside the data root by itself.
 func (g *Generator) ffmpegThumb(ctx context.Context, f *os.File, size int, seek string) ([]byte, error) {
@@ -256,7 +260,10 @@ func (g *Generator) ffmpegThumb(ctx context.Context, f *os.File, size int, seek 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	args := []string{"-nostdin", "-v", "error"}
+	// Only real media containers, read only from the file we hand over: no
+	// playlists (hls, concat), image sequences or network protocols, which a
+	// crafted upload could otherwise use to make ffmpeg open other files or URLs.
+	args := []string{"-nostdin", "-v", "error", "-format_whitelist", ffmpegFormats, "-protocol_whitelist", "file"}
 	if seek != "" {
 		args = append(args, "-ss", seek)
 	}

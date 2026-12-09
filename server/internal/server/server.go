@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -34,7 +35,8 @@ type Server struct {
 	thumbs  *thumbs.Generator
 	log     *slog.Logger
 
-	loginLimit *limiter
+	loginLimit *limiter // failed logins per client address
+	userLimit  *limiter // failed logins per username, from any address
 	shareLimit *limiter
 	tokens     *tokenCache
 	davAuth    *davAuthCache
@@ -56,6 +58,10 @@ func New(cfg *config.Config, st *store.Store, fsys *files.FS, log *slog.Logger) 
 		cfg: cfg, store: st, fs: fsys, uploads: files.NewUploads(fsys),
 		thumbs: thumbs.New(cfg.CacheDir, cfg.FFmpeg), log: log,
 		loginLimit: newLimiter(10, 15*time.Minute),
+		// Much higher than per address: it only has to slow guessing spread
+		// over many addresses, and a low value would let anyone lock a user
+		// out of the web UI with a few wrong passwords.
+		userLimit:  newLimiter(50, 15*time.Minute),
 		shareLimit: newLimiter(10, 15*time.Minute),
 		tokens:     newTokenCache(), davAuth: newDavAuthCache(),
 		shareKey: key, now: time.Now,
@@ -84,6 +90,7 @@ func (s *Server) Janitor(ctx context.Context) {
 			s.log.Warn("token purge", "err", err)
 		}
 		s.loginLimit.gc()
+		s.userLimit.gc()
 		s.shareLimit.gc()
 	}
 	run()
@@ -348,8 +355,14 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// decodeJSON reads a JSON body (max 1 MiB) into v.
+// decodeJSON reads a JSON request body. It insists on Content-Type
+// application/json: a cross-site HTML form can't send that type, so a form on
+// another site can't post to the API (for example to sign a browser into an
+// account the attacker controls).
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		return &apiError{http.StatusUnsupportedMediaType, "unsupported_media_type", "the request body must be JSON (Content-Type: application/json)"}
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()

@@ -101,6 +101,9 @@ func (e *testEnv) do(method, path string, body any, hdr map[string]string, auth 
 		rd = bytes.NewReader(j)
 	}
 	req, _ := http.NewRequest(method, e.ts.URL+path, rd)
+	if _, raw := body.([]byte); body != nil && !raw {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if auth {
 		req.Header.Set("Authorization", "Bearer "+e.token)
 	}
@@ -167,6 +170,7 @@ func TestLoginSessionCSRFAndRateLimit(t *testing.T) {
 	post := func(path string, body any, hdr map[string]string) *http.Response {
 		j, _ := json.Marshal(body)
 		req, _ := http.NewRequest("POST", e.ts.URL+path, bytes.NewReader(j))
+		req.Header.Set("Content-Type", "application/json")
 		for k, v := range hdr {
 			req.Header.Set(k, v)
 		}
@@ -176,6 +180,17 @@ func TestLoginSessionCSRFAndRateLimit(t *testing.T) {
 		}
 		return resp
 	}
+	// A cross-site HTML form can only send form or text/plain bodies: refused
+	// before the credentials are even looked at (login CSRF).
+	formLike := `{"username":"alice","password":"correct horse","name":"="}`
+	req, _ := http.NewRequest("POST", e.ts.URL+"/api/auth/login", strings.NewReader(formLike))
+	req.Header.Set("Content-Type", "text/plain")
+	resp0, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, resp0, 415)
+	resp0.Body.Close()
 	expect(t, post("/api/auth/login", credentials{Username: "alice", Password: "correct horse"}, nil), 200)
 	resp, _ := c.Get(e.ts.URL + "/api/me")
 	expect(t, resp, 200)
@@ -848,5 +863,59 @@ func TestBranding(t *testing.T) {
 	}
 	if b := s2.branding(); b.Accent != "#ffd700" || b.Name != "lite-cloud" {
 		t.Fatalf("not persisted: %+v", b)
+	}
+}
+
+// Failed logins lock out the client address quickly, but a username only after
+// many failures, so one attacker can't lock a user out of the web UI.
+func TestLoginLimitPerAddressAndUser(t *testing.T) {
+	e := newTestEnv(t)
+	e.srv.cfg.TrustedProxies = []string{"127.0.0.1", "::1"}
+	if err := e.srv.cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	login := func(ip, pw string) int {
+		resp := e.do("POST", "/api/auth/login", credentials{Username: "alice", Password: pw}, map[string]string{"X-Forwarded-For": ip}, false)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for i := 0; i < 10; i++ {
+		if c := login("203.0.113.1", "wrong"); c != 401 {
+			t.Fatalf("attempt %d: %d", i, c)
+		}
+	}
+	if c := login("203.0.113.1", "correct horse"); c != 429 {
+		t.Fatalf("attacker address not blocked: %d", c)
+	}
+	if c := login("198.51.100.7", "correct horse"); c != 200 {
+		t.Fatalf("the real user is locked out: %d", c)
+	}
+	// Guessing spread over many addresses still hits the per-username limit.
+	for i := 0; i < 50; i++ {
+		login(fmt.Sprintf("192.0.2.%d", i), "wrong")
+	}
+	if c := login("198.51.100.8", "correct horse"); c != 429 {
+		t.Fatalf("no per-username limit: %d", c)
+	}
+}
+
+// Files read over WebDAV are sandboxed like downloads: HTML can't run scripts
+// on the web UI's origin.
+func TestDavFilesSandboxed(t *testing.T) {
+	e := newTestEnv(t)
+	e.write("page.html", "<script>alert(1)</script>")
+	req, _ := http.NewRequest("GET", e.ts.URL+"/dav/page.html", nil)
+	req.SetBasicAuth("alice", "correct horse")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, resp, 200)
+	resp.Body.Close()
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.HasPrefix(csp, "sandbox") {
+		t.Fatalf("CSP = %q", csp)
+	}
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("no nosniff")
 	}
 }

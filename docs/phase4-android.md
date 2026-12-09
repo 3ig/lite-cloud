@@ -24,7 +24,8 @@ mirroring. The server keeps no file index, so the app always lists folders live.
 |---|---|
 | Discovery | `GET /api/info` without auth: name, version, `chunk_size` (32 MiB), `max_chunk_size` (64 MiB), `trash_days`, `video_thumbnails`, `webdav` |
 | Login | `POST /api/auth/token` with username and password returns a long-lived, revocable **Bearer token**. Bearer requests don't need the `X-LC-CSRF` header. A `401` means send the user back to login |
-| Rate limit | 10 failed logins in 15 minutes per IP and per username gives `429`. Show the wait time; don't retry automatically |
+| Rate limit | 10 failed logins in 15 minutes per IP (50 per username from any IP) gives `429`. Show the wait time; don't retry automatically |
+| Requests | JSON bodies need `Content-Type: application/json`, or the server answers `415` |
 | Listing | `GET /api/fs/list?path=`. Entries have `name`, `path`, `type`, `size`, `mtime`, `thumb` |
 | Download | `GET /api/fs/download?path=` supports Range, HEAD and ETag. `inline=1` for viewing |
 | Thumbnails | `GET /api/fs/thumb?path=&size=`. Video and audio thumbnails only when the server has ffmpeg (`video_thumbnails`) |
