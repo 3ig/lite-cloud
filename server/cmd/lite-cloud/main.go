@@ -114,6 +114,7 @@ func serve(cfgPath string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go srv.Janitor(ctx)
+	go srv.UpdateChecker(ctx)
 
 	hs := &http.Server{
 		Addr:              cfg.Listen,

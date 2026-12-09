@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -917,5 +918,90 @@ func TestDavFilesSandboxed(t *testing.T) {
 	}
 	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("no nosniff")
+	}
+}
+
+// The update check reads GitHub's release list, ignores drafts, pre-releases
+// and tags of other components, and reports the newest server release.
+func TestUpdateCheck(t *testing.T) {
+	e := newTestEnv(t)
+	old := Version
+	Version = "v0.1.0"
+	t.Cleanup(func() { Version = old })
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.UserAgent(), "lite-cloud/") {
+			t.Errorf("User-Agent %q", r.UserAgent())
+		}
+		io.WriteString(w, `[
+			{"tag_name":"server-v0.3.0-rc1","html_url":"https://github.com/x/rc","prerelease":true},
+			{"tag_name":"server-v0.4.0","html_url":"https://github.com/x/draft","draft":true},
+			{"tag_name":"android-v9.0.0","html_url":"https://github.com/x/android"},
+			{"tag_name":"server-v0.2.10","html_url":"https://github.com/3ig/lite-cloud/releases/tag/server-v0.2.10"},
+			{"tag_name":"server-v0.2.9","html_url":"https://github.com/x/old"},
+			{"tag_name":"server-v0.1.0","html_url":"https://github.com/x/current"}
+		]`)
+	}))
+	t.Cleanup(gh.Close)
+	e.srv.update.url = gh.URL
+
+	type status struct {
+		Enabled   bool       `json:"enabled"`
+		Current   string     `json:"current"`
+		Latest    *string    `json:"latest"`
+		Available bool       `json:"available"`
+		URL       *string    `json:"url"`
+		CheckedAt *time.Time `json:"checked_at"`
+	}
+	get := func() status {
+		resp := e.do("GET", "/api/update", nil, nil, true)
+		expect(t, resp, 200)
+		var st status
+		readJSON(t, resp, &st)
+		return st
+	}
+	if st := get(); !st.Enabled || st.Latest != nil || st.Available || st.CheckedAt != nil {
+		t.Fatalf("before the first check: %+v", st)
+	}
+	if err := e.srv.checkForUpdate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	st := get()
+	if st.Latest == nil || *st.Latest != "v0.2.10" || !st.Available || st.CheckedAt == nil ||
+		st.URL == nil || *st.URL != "https://github.com/3ig/lite-cloud/releases/tag/server-v0.2.10" {
+		t.Fatalf("after the check: %+v", st)
+	}
+	// Already on the newest version (or newer): nothing to offer.
+	Version = "v0.2.10"
+	if st := get(); st.Available {
+		t.Fatalf("offered the running version: %+v", st)
+	}
+	// Turned off in the config, or a development build: no check at all.
+	off := false
+	e.srv.cfg.UpdateCheck = &off
+	if st := get(); st.Enabled {
+		t.Fatal("still enabled with update_check = false")
+	}
+	// Needs a credential like every other API call.
+	resp := e.do("GET", "/api/update", nil, nil, false)
+	expect(t, resp, 401)
+	resp.Body.Close()
+}
+
+func TestParseVersion(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"v0.2.10", "v0.2.9", 1}, {"v1.0.0", "v0.99.99", 1}, {"v1.0.0", "v1.0.0", 0},
+		{"v1.0.0-rc1", "v1.0.0", -1}, {"v1.0.1-rc1", "v1.0.0", 1},
+	} {
+		if got := compareVersions(parseVersion(c.a), parseVersion(c.b)); got != c.want {
+			t.Errorf("compare(%s, %s) = %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+	for _, bad := range []string{"dev", "1.2.3", "v1.2", "v1.2.x", "v1.-2.3"} {
+		if parseVersion(bad) != nil {
+			t.Errorf("parseVersion(%q) accepted", bad)
+		}
 	}
 }

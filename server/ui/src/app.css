@@ -779,3 +779,9 @@ a.crumb:hover { color: var(--foreground); background: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ---- update notice ---- */
+.nav-dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--primary); margin-left: auto; flex: none; }
+.update-box { display: grid; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: var(--radius); border: 1px solid color-mix(in oklch, var(--primary) 40%, transparent); background: color-mix(in oklch, var(--primary) 7%, transparent); }
+.update-icon { width: 1.25rem; height: 1.25rem; color: var(--primary); flex: none; }
+.update-how code { font-size: 0.75rem; padding: 0.0625rem 0.3125rem; border-radius: 0.25rem; background: var(--muted); color: var(--foreground); word-break: break-word; }

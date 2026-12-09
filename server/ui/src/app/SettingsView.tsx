@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Check, Copy, KeyRound, LoaderCircle, Monitor, Moon, Palette, Plus, Sun } from 'lucide-preact';
+import { ArrowUpCircle, Check, CircleCheck, Copy, ExternalLink, KeyRound, LoaderCircle, Monitor, Moon, Palette, Plus, Sun } from 'lucide-preact';
 import { api, errCode, errMsg } from '../lib/api';
 import { accent, accentPresets, brandName, DEFAULT_NAME, reloadBrandCss, setBrand } from '../lib/brand';
-import { fmtDate, fmtDay } from '../lib/format';
+import { fmtDate, fmtDay, fmtRelative } from '../lib/format';
 import type { NewToken, TokenInfo } from '../lib/types';
-import { Button } from '../ui/Button';
+import { Button, LinkButton } from '../ui/Button';
 import { confirmDialog } from '../ui/dialog';
 import { Segmented } from '../ui/misc';
 import { copyText, toast } from '../ui/toast';
-import { auth, server, theme, user } from './state';
+import { auth, loadUpdate, server, theme, update, user } from './state';
 
 export function SettingsView() {
   return (
@@ -23,6 +23,7 @@ export function SettingsView() {
         <Appearance />
         <Branding />
         <Account />
+        <Updates />
         <Password />
         <Tokens />
         {server.value?.webdav && <WebDav />}
@@ -127,6 +128,51 @@ function Account() {
         </div>
         {s && <span class="badge badge-secondary">{s.name} {s.version}</span>}
       </div>
+    </Card>
+  );
+}
+
+function Updates() {
+  useEffect(() => { loadUpdate(); }, []);
+  const u = update.value;
+  if (!u) return null;
+  if (!u.enabled) {
+    return (
+      <Card title="Updates">
+        <p class="hint">
+          You're running {u.current}. {u.current === 'dev'
+            ? 'This is a development build, so there are no update checks.'
+            : <>Update checks are turned off (<code>update_check = false</code>).</>}
+        </p>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Updates" description="The server asks GitHub once a day for the newest release. Nothing is installed automatically.">
+      {u.available ? (
+        <div class="update-box">
+          <div class="row-flex">
+            <ArrowUpCircle class="update-icon" />
+            <div class="grow">
+              <div style={{ fontWeight: 500 }}>Version {u.latest} is available</div>
+              <div class="hint">You're running {u.current}.</div>
+            </div>
+            {u.url && <LinkButton variant="outline" size="sm" href={u.url} target="_blank" rel="noopener noreferrer"><ExternalLink />Release notes</LinkButton>}
+          </div>
+          <div class="hint update-how">
+            To update with Docker: <code>docker compose pull && docker compose up -d</code>.
+            On a host install: replace the binary and restart the service (see the install guide).
+          </div>
+        </div>
+      ) : (
+        <div class="row-flex">
+          <CircleCheck class="muted" size={16} />
+          <div>
+            <div>{u.latest ? <>You're on the newest version, {u.current}.</> : <>You're running {u.current}.</>}</div>
+            <div class="hint">{u.checked_at ? 'Checked ' + fmtRelative(u.checked_at) + '.' : 'Not checked yet: the first check runs a minute after the server starts.'}</div>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }

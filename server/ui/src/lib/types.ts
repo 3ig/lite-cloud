@@ -28,6 +28,16 @@ export interface ServerInfo {
   trash_days: number;
 }
 
+// GET /api/update
+export interface UpdateStatus {
+  enabled: boolean;
+  current: string;
+  latest: string | null;
+  available: boolean;
+  url: string | null;
+  checked_at: string | null;
+}
+
 export interface Me {
   user: User;
   auth: 'app' | 'session';

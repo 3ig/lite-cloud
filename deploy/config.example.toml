@@ -51,3 +51,7 @@ log_requests = false
 
 # WebDAV at /dav/ (username + password, or an app token as the password).
 webdav = true
+
+# Once a day, ask GitHub whether a newer release exists and say so in Settings.
+# Nothing is installed automatically. Set to false for no outgoing requests.
+update_check = true

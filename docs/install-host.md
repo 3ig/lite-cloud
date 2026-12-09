@@ -169,6 +169,11 @@ sudo systemctl restart lite-cloud
 The database is created and updated on start. Read the release notes for any
 change to the config file or the unit.
 
+Settings shows when a newer release is out: once a day the server asks GitHub's
+release list (`api.github.com`) for the newest version. It sends no data about
+your server beyond its version in the User-Agent, and never installs anything.
+To turn it off, set `update_check = false` in the config file (or `LITE_CLOUD_UPDATE_CHECK=false`).
+
 ## Backups
 
 Back up `data_root` (your files) and `state_dir/lite-cloud.db` (accounts and share

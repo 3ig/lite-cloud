@@ -77,6 +77,7 @@ ls -ln /mnt/storage/files         # or whoever owns the files now
 | `LITE_CLOUD_TRUSTED_PROXIES` | (empty) | Reverse proxy addresses or CIDRs, comma-separated |
 | `LITE_CLOUD_TRASH_DAYS` | `30` | Days deleted items are kept |
 | `LITE_CLOUD_WEBDAV` | `true` | WebDAV at `/dav/` |
+| `LITE_CLOUD_UPDATE_CHECK` | `true` | Check GitHub daily for a newer release and show it in Settings. Installs nothing. |
 | `TZ` | `UTC` | Time zone for logs |
 
 Every key in [`config.example.toml`](../deploy/config.example.toml) has a
@@ -119,6 +120,11 @@ From a script: `echo "$PW" | docker compose exec -T lite-cloud lite-cloud user a
 docker compose pull
 docker compose up -d
 ```
+
+Settings shows when a newer release is out: once a day the server asks GitHub's
+release list (`api.github.com`) for the newest version. It sends no data about
+your server beyond its version in the User-Agent, and never installs anything.
+To turn it off, set `LITE_CLOUD_UPDATE_CHECK=false`.
 
 To pin a version, use a tag such as `ghcr.io/3ig/lite-cloud:0.1.0` instead of
 `latest`, or `0.1` to get patch releases only.

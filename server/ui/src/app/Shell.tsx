@@ -15,7 +15,7 @@ import { SearchView } from './SearchView';
 import { SettingsView } from './SettingsView';
 import { SharesView } from './SharesView';
 import { TrashView } from './TrashView';
-import { auth, currentDir, hashFor, navigate, navOpen, route, search, theme, user, type Route } from './state';
+import { auth, currentDir, hashFor, navigate, navOpen, route, search, theme, update, user, type Route } from './state';
 import { addUploads, uploads, panelOpen, UploadsPanel } from './uploads';
 
 export function Shell() {
@@ -98,7 +98,13 @@ function Sidebar() {
       <nav class="nav">
         {navItems.map(it => {
           const I = it.icon;
-          return <a key={it.href} href={it.href} class="nav-item" data-drop={it.href === '#/' ? '/' : undefined} aria-current={it.active(r) ? 'page' : undefined}><I />{it.label}</a>;
+          const dot = it.href === '#!settings' && update.value?.available;
+          return (
+            <a key={it.href} href={it.href} class="nav-item" data-drop={it.href === '#/' ? '/' : undefined} aria-current={it.active(r) ? 'page' : undefined}>
+              <I />{it.label}
+              {dot && <span class="nav-dot" title={`Version ${update.value!.latest} is available`}><span class="sr-only">(update available)</span></span>}
+            </a>
+          );
         })}
       </nav>
       <div class="sidebar-foot">

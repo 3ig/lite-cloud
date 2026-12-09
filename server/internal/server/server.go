@@ -42,6 +42,7 @@ type Server struct {
 	davAuth    *davAuthCache
 	shareKey   []byte
 	brand      brandState
+	update     updateState
 	handler    http.Handler
 
 	// now is replaceable in tests.
@@ -66,6 +67,8 @@ func New(cfg *config.Config, st *store.Store, fsys *files.FS, log *slog.Logger) 
 		tokens:     newTokenCache(), davAuth: newDavAuthCache(),
 		shareKey: key, now: time.Now,
 	}
+	s.update.url = releasesURL
+	s.update.client = &http.Client{Timeout: 30 * time.Second}
 	if err := s.loadBranding(); err != nil {
 		return nil, err
 	}
@@ -126,6 +129,7 @@ func (s *Server) routes() http.Handler {
 	a("POST /api/auth/tokens", s.handleCreateToken)
 	a("DELETE /api/auth/tokens/{id}", s.handleDeleteToken)
 	a("PUT /api/settings/branding", s.handleSetBranding)
+	a("GET /api/update", s.handleUpdate)
 
 	a("GET /api/fs/list", s.handleList)
 	a("GET /api/fs/stat", s.handleStat)

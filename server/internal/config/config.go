@@ -47,6 +47,9 @@ type Config struct {
 	LogRequests bool `toml:"log_requests"`
 	// WebDAV enables /dav/ (default true).
 	WebDAV *bool `toml:"webdav"`
+	// UpdateCheck asks GitHub once a day whether a newer release exists, so
+	// Settings can say so (default true). It never installs anything.
+	UpdateCheck *bool `toml:"update_check"`
 
 	trusted []netip.Prefix
 }
@@ -87,7 +90,7 @@ func load(path string, env func(string) (string, bool)) (*Config, error) {
 // envKeys lists the keys that can come from the environment.
 var envKeys = []string{
 	"data_root", "listen", "base_url", "state_dir", "cache_dir", "upload_dir", "trash_dir",
-	"trash_days", "ffmpeg", "trusted_proxies", "log_requests", "webdav",
+	"trash_days", "ffmpeg", "trusted_proxies", "log_requests", "webdav", "update_check",
 }
 
 func envName(key string) string { return EnvPrefix + strings.ToUpper(key) }
@@ -140,15 +143,18 @@ func (c *Config) applyEnv(env func(string) (string, bool)) error {
 					c.TrustedProxies = append(c.TrustedProxies, p)
 				}
 			}
-		case "log_requests", "webdav":
+		case "log_requests", "webdav", "update_check":
 			b, err := strconv.ParseBool(v)
 			if err != nil {
 				return fmt.Errorf("%s: %q is not true or false", envName(k), v)
 			}
-			if k == "log_requests" {
+			switch k {
+			case "log_requests":
 				c.LogRequests = b
-			} else {
+			case "webdav":
 				c.WebDAV = &b
+			default:
+				c.UpdateCheck = &b
 			}
 		}
 	}
@@ -166,6 +172,10 @@ func (c *Config) Validate() error {
 	if c.WebDAV == nil {
 		t := true
 		c.WebDAV = &t
+	}
+	if c.UpdateCheck == nil {
+		t := true
+		c.UpdateCheck = &t
 	}
 	dirs := map[string]*string{
 		"data_root": &c.DataRoot, "state_dir": &c.StateDir, "cache_dir": &c.CacheDir,

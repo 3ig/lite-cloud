@@ -24,6 +24,8 @@ services:
       LITE_CLOUD_TRUSTED_PROXIES: ${LITE_CLOUD_TRUSTED_PROXIES:-}
       LITE_CLOUD_TRASH_DAYS: ${LITE_CLOUD_TRASH_DAYS:-30}
       LITE_CLOUD_WEBDAV: ${LITE_CLOUD_WEBDAV:-true}
+      # Daily check for a newer release, shown in Settings (installs nothing).
+      LITE_CLOUD_UPDATE_CHECK: ${LITE_CLOUD_UPDATE_CHECK:-true}
       TZ: ${TZ:-UTC}
     volumes:
       # ONE mount for everything: your files must be at <DATA_DIR>/files, and

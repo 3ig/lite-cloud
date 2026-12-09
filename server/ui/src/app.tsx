@@ -9,7 +9,7 @@ import { Toaster, toast } from './ui/toast';
 import { ViewerHost } from './ui/viewer';
 import { Login } from './app/Login';
 import { Shell } from './app/Shell';
-import { auth, server, user } from './app/state';
+import { auth, loadUpdate, server, user } from './app/state';
 import { notePendingUploads } from './app/uploads';
 import { loadBrand, setBrand } from './lib/brand';
 
@@ -21,6 +21,7 @@ async function boot(): Promise<void> {
     setBrand(me.server);
     auth.value = 'signed-in';
     notePendingUploads();
+    loadUpdate();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { auth.value = 'signed-out'; loadBrand(); return; }
     auth.value = 'signed-out';

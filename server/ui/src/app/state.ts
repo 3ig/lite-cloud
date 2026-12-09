@@ -1,6 +1,7 @@
 // App-wide state as signals: who is signed in, where we are, view preferences.
 import { effect, signal } from '@preact/signals';
-import type { ServerInfo, User } from '../lib/types';
+import { api } from '../lib/api';
+import type { ServerInfo, UpdateStatus, User } from '../lib/types';
 import { getThemePref, setThemePref, type ThemePref } from '../lib/theme';
 
 function localGet(k: string): string | null { try { return localStorage.getItem('lc:' + k); } catch { return null; } }
@@ -12,6 +13,12 @@ function localSet(k: string, v: string | null): void {
 export const auth = signal<'checking' | 'signed-out' | 'signed-in'>('checking');
 export const user = signal<User | null>(null);
 export const server = signal<ServerInfo | null>(null);
+
+// Whether a newer lite-cloud release exists (the server checks GitHub daily).
+export const update = signal<UpdateStatus | null>(null);
+export async function loadUpdate(): Promise<void> {
+  try { update.value = await api<UpdateStatus>('GET', '/api/update'); } catch { /* not important enough to report */ }
+}
 
 // ---- routing (hash based, unchanged from the old UI so bookmarks still work) ----
 // #/Photos/2024 -> files at /Photos/2024; #!shares, #!trash, #!settings -> those pages.

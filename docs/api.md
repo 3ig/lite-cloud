@@ -213,6 +213,26 @@ optional; an empty string resets that field to its default. The name has at most
 `GET /brand.css` (no authentication) is the matching stylesheet. Every page loads
 it after `app.css`.
 
+### `GET /api/update`
+
+Whether a newer server release exists. The server asks GitHub once a day (first
+check a minute after start) unless `update_check = false` or it is a development
+build. It never installs anything. Response `200`:
+
+```json
+{
+  "enabled": true,
+  "current": "v0.1.0",
+  "latest": "v0.2.0",
+  "available": true,
+  "url": "https://github.com/3ig/lite-cloud/releases/tag/server-v0.2.0",
+  "checked_at": "2026-12-09T13:05:00Z"
+}
+```
+
+`latest`, `url` and `checked_at` are `null` until the first successful check.
+Drafts and pre-releases are never offered.
+
 ## Files
 
 All endpoints need authentication. Every user of the server sees the same served

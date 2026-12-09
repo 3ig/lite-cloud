@@ -24,11 +24,12 @@ func TestLoadFromEnvOnly(t *testing.T) {
 		"LITE_CLOUD_TRUSTED_PROXIES": "172.16.0.0/12, 10.0.0.1",
 		"LITE_CLOUD_WEBDAV":          "false",
 		"LITE_CLOUD_LOG_REQUESTS":    "1",
+		"LITE_CLOUD_UPDATE_CHECK":    "false",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DataRoot != "/data/files" || c.Listen != ":8080" || c.TrashDays != 14 || *c.WebDAV || !c.LogRequests {
+	if c.DataRoot != "/data/files" || c.Listen != ":8080" || c.TrashDays != 14 || *c.WebDAV || !c.LogRequests || *c.UpdateCheck {
 		t.Errorf("unexpected config: %+v", c)
 	}
 	if c.BaseURL != "https://cloud.example.com" {
