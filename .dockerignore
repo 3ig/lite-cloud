@@ -1,0 +1,6 @@
+# Only server/ is needed to build the image.
+*
+!server/
+server/ui/node_modules/
+server/lite-cloud
+server/dist/

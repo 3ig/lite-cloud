@@ -1,0 +1,32 @@
+# lite-cloud with Docker Compose. See docs/install-docker.md for the full guide.
+#
+#   cp .env.example .env      # then edit it
+#   mkdir -p data/files
+#   docker compose up -d
+#   docker compose exec lite-cloud lite-cloud user add alice
+
+services:
+  lite-cloud:
+    image: ghcr.io/3ig/lite-cloud:latest
+    # To build from a checkout instead: comment out `image` and use
+    # build: ../..
+    container_name: lite-cloud
+    restart: unless-stopped
+    # Files are written as this user and group. Use the owner of your files
+    # (`id -u`, `id -g` on the host).
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${LITE_CLOUD_PORT:-8080}:8080"
+    environment:
+      # Public URL: used in share links; https:// also makes cookies Secure.
+      LITE_CLOUD_BASE_URL: ${LITE_CLOUD_BASE_URL:?set LITE_CLOUD_BASE_URL in .env}
+      # Reverse proxies whose X-Forwarded-For is trusted (comma-separated).
+      LITE_CLOUD_TRUSTED_PROXIES: ${LITE_CLOUD_TRUSTED_PROXIES:-}
+      LITE_CLOUD_TRASH_DAYS: ${LITE_CLOUD_TRASH_DAYS:-30}
+      LITE_CLOUD_WEBDAV: ${LITE_CLOUD_WEBDAV:-true}
+      TZ: ${TZ:-UTC}
+    volumes:
+      # ONE mount for everything: your files must be at <DATA_DIR>/files, and
+      # lite-cloud keeps its database, thumbnails, uploads and trash in
+      # <DATA_DIR>/.lite-cloud. Two separate mounts would break deletes and uploads.
+      - ${DATA_DIR:-./data}:/data

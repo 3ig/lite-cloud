@@ -22,7 +22,9 @@ lite-cloud version
 ```
 
 The config path defaults to `/etc/lite-cloud/config.toml` (or `$LITE_CLOUD_CONFIG`).
-All keys are documented in [`../deploy/config.example.toml`](../deploy/config.example.toml).
+All keys are documented in [`../deploy/config.example.toml`](../deploy/config.example.toml);
+each can also be set with a `LITE_CLOUD_<KEY>` environment variable, which wins over
+the file (the file may then be left out). Install guides are in [`../docs`](../docs).
 
 ## Layout
 

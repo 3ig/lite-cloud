@@ -39,6 +39,11 @@ Usage:
 The password is read from the terminal, or from stdin when it is not a
 terminal (for scripts: echo "$PW" | lite-cloud user add alice).
 
+Every config key can also be set with an environment variable, which wins over
+the file: data_root is LITE_CLOUD_DATA_ROOT, base_url is LITE_CLOUD_BASE_URL,
+trusted_proxies is a comma-separated LITE_CLOUD_TRUSTED_PROXIES, and so on.
+The config file may be left out entirely when the environment sets everything.
+
 Flags:
 `
 

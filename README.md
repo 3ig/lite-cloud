@@ -1,8 +1,8 @@
 # lite-cloud
 
-A small self-hosted file server and (soon) Android app for one household. It serves a
-plain folder over a JSON API, a mobile-friendly web UI, public share links and
-WebDAV.
+A small self-hosted file server for a household or a small team. It serves a plain
+folder over a mobile-friendly web UI, public share links, WebDAV and a JSON API, with
+an Android app on the way. One static Go binary, one config file, about 50 MB of RAM.
 
 **The filesystem is the only source of truth.** There is no file index: every
 listing reads the disk, so files copied in over Samba and files uploaded through
@@ -13,8 +13,8 @@ app tokens and share links, in a small SQLite file.
 |---|---|
 | [`server/`](server/) | The Go server: one static binary, one config file |
 | [`android/`](android/) | The Android app (not started yet) |
-| [`deploy/`](deploy/) | systemd unit, example config, install notes |
-| [`docs/api.md`](docs/api.md) | HTTP API reference |
+| [`deploy/`](deploy/) | example config, systemd unit, Docker Compose file |
+| [`docs/`](docs/) | install guides, reverse proxy setup, API reference |
 
 ## Features
 
@@ -32,19 +32,47 @@ app tokens and share links, in a small SQLite file.
 - Path safety: all access goes through Go's `os.Root`, so `../` and symlinks can't
   escape the served folder (and a share can't escape its shared folder)
 
-## Quick start
+## Install
+
+**Docker Compose**: see the full guide, [docs/install-docker.md](docs/install-docker.md).
 
 ```bash
-cd server
-go build -o lite-cloud ./cmd/lite-cloud
-cp ../deploy/config.example.toml config.toml   # edit the paths
-./lite-cloud -config config.toml user add me
-./lite-cloud -config config.toml serve
+mkdir lite-cloud && cd lite-cloud
+curl -LO https://raw.githubusercontent.com/3ig/lite-cloud/main/deploy/docker/compose.yaml
+curl -L -o .env https://raw.githubusercontent.com/3ig/lite-cloud/main/deploy/docker/.env.example
+mkdir -p data/files && docker compose up -d
+docker compose exec lite-cloud lite-cloud user add alice     # then open http://localhost:8080
 ```
 
-See [`deploy/INSTALL.md`](deploy/INSTALL.md) for running it as a service.
+**Linux host with systemd**: a release binary or your own build, as a sandboxed
+service. Step by step in [docs/install-host.md](docs/install-host.md).
+
+**Reverse proxy and HTTPS**: Caddy, nginx, Traefik and Nginx Proxy Manager examples in
+[docs/reverse-proxy.md](docs/reverse-proxy.md).
+
+**Try it locally** with Go installed:
+
+```bash
+cd server && go build -o lite-cloud ./cmd/lite-cloud
+mkdir -p /tmp/lc/files
+export LITE_CLOUD_DATA_ROOT=/tmp/lc/files LITE_CLOUD_BASE_URL=http://localhost:8080 \
+  LITE_CLOUD_STATE_DIR=/tmp/lc/state LITE_CLOUD_CACHE_DIR=/tmp/lc/cache \
+  LITE_CLOUD_UPLOAD_DIR=/tmp/lc/uploads LITE_CLOUD_TRASH_DIR=/tmp/lc/trash
+./lite-cloud user add me && ./lite-cloud serve
+```
 
 ## Releases
 
-Pushing a tag `server-vX.Y.Z` builds static linux/amd64 and linux/arm64 binaries
-and attaches them to a GitHub release (`.github/workflows/server-release.yml`).
+Pushing a tag `server-vX.Y.Z` builds static linux/amd64 and linux/arm64 binaries,
+attaches them to a GitHub release, and publishes the multi-arch image
+`ghcr.io/3ig/lite-cloud` with the tags `X.Y.Z`, `X.Y` and `latest`
+(`.github/workflows/server-release.yml`).
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described
+in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

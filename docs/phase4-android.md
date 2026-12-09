@@ -13,7 +13,7 @@ the same ground the web UI does on a phone, done properly as a native app:
 - view documents, photos, video and music
 - upload and manage files
 - create and manage public share links
-- work on the LAN and from outside home (`https://cloud.3ig.space`)
+- work on the LAN and from outside home (e.g. `https://cloud.example.com`)
 
 **Out of scope:** photo or camera sync, desktop-style folder sync and offline
 mirroring. The server keeps no file index, so the app always lists folders live.
@@ -98,7 +98,7 @@ android/
 
 - Unit tests for the API client against MockWebServer: auth, `401` handling, NDJSON search, and the upload state machine (offset mismatch, resume, checksum mismatch, `upload_done`).
 - A Compose UI test for login and browsing against a fake API.
-- Manual end-to-end on a real phone, both on Wi-Fi to `http://192.168.2.219` and on mobile data through `https://cloud.3ig.space`: log in, browse, open a photo, a PDF, a video (seek works) and an MP3 (keeps playing with the screen off), upload a 300 MB file in the background and resume it after switching networks, create a share link and open it in a browser without logging in.
+- Manual end-to-end on a real phone, both on Wi-Fi to the server's LAN address and on mobile data through its public HTTPS address: log in, browse, open a photo, a PDF, a video (seek works) and an MP3 (keeps playing with the screen off), upload a 300 MB file in the background and resume it after switching networks, create a share link and open it in a browser without logging in.
 
 ## Release on GitHub
 

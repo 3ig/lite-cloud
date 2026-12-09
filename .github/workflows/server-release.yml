@@ -1,12 +1,14 @@
 name: server-release
 
-# Push a tag like "server-v0.1.0" to build and publish release binaries.
+# Push a tag like "server-v0.1.0" to build and publish release binaries and the
+# Docker image ghcr.io/<owner>/lite-cloud (tags 0.1.0, 0.1 and latest).
 on:
   push:
     tags: ["server-v*"]
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   release:
@@ -31,7 +33,9 @@ jobs:
             CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
               -ldflags "-s -w -X github.com/3ig/lite-cloud/server/internal/server.Version=${VERSION}" \
               -o "dist/${name}/lite-cloud" ./cmd/lite-cloud
-            cp ../deploy/lite-cloud.service ../deploy/config.example.toml ../deploy/INSTALL.md "dist/${name}/"
+            cp ../deploy/lite-cloud.service ../deploy/config.example.toml ../LICENSE "dist/${name}/"
+            cp ../docs/install-host.md "dist/${name}/INSTALL.md"
+            cp ../docs/reverse-proxy.md "dist/${name}/"
             tar -C dist -czf "dist/${name}.tar.gz" "${name}"
           done
           cd dist && sha256sum *.tar.gz > SHA256SUMS
@@ -41,3 +45,36 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --title "lite-cloud server ${GITHUB_REF_NAME#server-}" \
             --generate-notes dist/*.tar.gz dist/SHA256SUMS
+
+  image:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#server-}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/lite-cloud
+          tags: |
+            type=match,pattern=server-v(\d+\.\d+\.\d+.*),group=1
+            type=match,pattern=server-v(\d+\.\d+)\.\d+$,group=1
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

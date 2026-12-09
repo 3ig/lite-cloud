@@ -4,10 +4,12 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -20,7 +22,7 @@ import (
 type Config struct {
 	// DataRoot is the folder that is served. It is the only source of truth.
 	DataRoot string `toml:"data_root"`
-	// Listen is the TCP address, e.g. ":80" or "127.0.0.1:8080".
+	// Listen is the TCP address (default ":8080"), e.g. ":80" or "127.0.0.1:8080".
 	Listen string `toml:"listen"`
 	// BaseURL is the public URL, e.g. "https://cloud.example.com". Used for
 	// share links and to decide whether cookies are Secure.
@@ -49,15 +51,32 @@ type Config struct {
 	trusted []netip.Prefix
 }
 
-// Load reads and validates a config file.
+// EnvPrefix starts the environment variables that set config keys: data_root
+// is LITE_CLOUD_DATA_ROOT, base_url is LITE_CLOUD_BASE_URL, and so on.
+const EnvPrefix = "LITE_CLOUD_"
+
+// Load reads a config file, applies LITE_CLOUD_* environment variables on top,
+// and validates the result. A missing file is fine when the environment sets
+// the config instead (the usual case in a container).
 func Load(path string) (*Config, error) {
+	return load(path, os.LookupEnv)
+}
+
+func load(path string, env func(string) (string, bool)) (*Config, error) {
 	c := &Config{}
 	md, err := toml.DecodeFile(path, c)
-	if err != nil {
+	switch {
+	case err == nil:
+		if und := md.Undecoded(); len(und) > 0 {
+			return nil, fmt.Errorf("config %s: unknown keys: %v", path, und)
+		}
+	case errors.Is(err, fs.ErrNotExist) && hasEnvConfig(env):
+		path = "from environment"
+	default:
 		return nil, fmt.Errorf("config %s: %w", path, err)
 	}
-	if und := md.Undecoded(); len(und) > 0 {
-		return nil, fmt.Errorf("config %s: unknown keys: %v", path, und)
+	if err := c.applyEnv(env); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
 	}
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)
@@ -65,10 +84,81 @@ func Load(path string) (*Config, error) {
 	return c, nil
 }
 
+// envKeys lists the keys that can come from the environment.
+var envKeys = []string{
+	"data_root", "listen", "base_url", "state_dir", "cache_dir", "upload_dir", "trash_dir",
+	"trash_days", "ffmpeg", "trusted_proxies", "log_requests", "webdav",
+}
+
+func envName(key string) string { return EnvPrefix + strings.ToUpper(key) }
+
+func hasEnvConfig(env func(string) (string, bool)) bool {
+	for _, k := range envKeys {
+		if _, ok := env(envName(k)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// applyEnv overrides keys with LITE_CLOUD_* variables that are set.
+// trusted_proxies is a comma-separated list; booleans accept true/false/1/0.
+func (c *Config) applyEnv(env func(string) (string, bool)) error {
+	for _, k := range envKeys {
+		v, ok := env(envName(k))
+		if !ok {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		switch k {
+		case "data_root":
+			c.DataRoot = v
+		case "listen":
+			c.Listen = v
+		case "base_url":
+			c.BaseURL = v
+		case "state_dir":
+			c.StateDir = v
+		case "cache_dir":
+			c.CacheDir = v
+		case "upload_dir":
+			c.UploadDir = v
+		case "trash_dir":
+			c.TrashDir = v
+		case "ffmpeg":
+			c.FFmpeg = v
+		case "trash_days":
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return fmt.Errorf("%s: %q is not a number", envName(k), v)
+			}
+			c.TrashDays = n
+		case "trusted_proxies":
+			c.TrustedProxies = nil
+			for _, p := range strings.Split(v, ",") {
+				if p = strings.TrimSpace(p); p != "" {
+					c.TrustedProxies = append(c.TrustedProxies, p)
+				}
+			}
+		case "log_requests", "webdav":
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return fmt.Errorf("%s: %q is not true or false", envName(k), v)
+			}
+			if k == "log_requests" {
+				c.LogRequests = b
+			} else {
+				c.WebDAV = &b
+			}
+		}
+	}
+	return nil
+}
+
 // Validate fills defaults and checks the values.
 func (c *Config) Validate() error {
 	if c.Listen == "" {
-		c.Listen = ":80"
+		c.Listen = ":8080"
 	}
 	if c.TrashDays <= 0 {
 		c.TrashDays = 30
@@ -143,6 +233,9 @@ func (c *Config) IsTrustedProxy(addr netip.Addr) bool {
 // root must already exist.
 func (c *Config) EnsureDirs() error {
 	st, err := os.Stat(c.DataRoot)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("data_root %s does not exist: create it first (it is never created automatically, so a typo can't start serving an empty folder)", c.DataRoot)
+	}
 	if err != nil {
 		return fmt.Errorf("data_root: %w", err)
 	}
