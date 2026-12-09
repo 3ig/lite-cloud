@@ -7,7 +7,7 @@ import { Button } from '../ui/Button';
 import { confirmDialog, promptDialog } from '../ui/dialog';
 import { Empty, Skeleton, Thumb } from '../ui/misc';
 import { toast } from '../ui/toast';
-import { refreshTick } from './state';
+import { loadUsage, refreshTick } from './state';
 
 export function TrashView() {
   const [data, setData] = useState<{ items: TrashItem[]; retention_days: number } | null>(null);
@@ -37,14 +37,14 @@ export function TrashView() {
 
   const purge = async (it: TrashItem) => {
     if (!await confirmDialog({ title: `Delete "${it.name}" forever?`, description: 'This cannot be undone.', confirm: 'Delete forever', destructive: true })) return;
-    try { await api('DELETE', '/api/trash/' + it.id); toast.success(`"${it.name}" deleted`); load(); }
+    try { await api('DELETE', '/api/trash/' + it.id); toast.success(`"${it.name}" deleted`); load(); loadUsage(); }
     catch (err) { toast.error(errMsg(err)); }
   };
 
   const empty = async () => {
     if (!data) return;
     if (!await confirmDialog({ title: 'Empty the trash?', description: `${plural(data.items.length, 'item')} will be deleted forever. This cannot be undone.`, confirm: 'Empty trash', destructive: true })) return;
-    try { await api('DELETE', '/api/trash'); toast.success('Trash emptied'); load(); }
+    try { await api('DELETE', '/api/trash'); toast.success('Trash emptied'); load(); loadUsage(); }
     catch (err) { toast.error(errMsg(err)); }
   };
 

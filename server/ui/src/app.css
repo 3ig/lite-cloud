@@ -785,3 +785,15 @@ a.crumb:hover { color: var(--foreground); background: var(--accent); }
 .update-box { display: grid; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: var(--radius); border: 1px solid color-mix(in oklch, var(--primary) 40%, transparent); background: color-mix(in oklch, var(--primary) 7%, transparent); }
 .update-icon { width: 1.25rem; height: 1.25rem; color: var(--primary); flex: none; }
 .update-how code { font-size: 0.75rem; padding: 0.0625rem 0.3125rem; border-radius: 0.25rem; background: var(--muted); color: var(--foreground); word-break: break-word; }
+
+/* ---- storage meter (sidebar) ---- */
+.storage { display: grid; gap: 0.375rem; padding: 0.5rem 0.625rem 0.25rem; font-size: 0.75rem; color: var(--muted-foreground); }
+.storage-head { display: flex; align-items: center; gap: 0.5rem; color: var(--foreground); font-weight: 500; font-size: 0.8125rem; }
+.storage-head svg { width: 1rem; height: 1rem; color: var(--muted-foreground); }
+.storage-pct { font-weight: 400; font-size: 0.75rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.storage-bar { height: 0.375rem; border-radius: 999px; background: var(--secondary); overflow: hidden; }
+.storage-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width 0.3s ease; }
+.storage-text { display: flex; justify-content: space-between; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+.storage-text b { font-weight: 500; color: var(--foreground); }
+.storage-low .storage-bar > span { background: var(--destructive); }
+.storage-low .storage-pct { color: var(--destructive); }

@@ -143,6 +143,7 @@ func (s *Server) routes() http.Handler {
 	a("GET /api/fs/thumb", s.handleThumb)
 	a("GET /api/fs/zip", s.handleZip)
 	a("GET /api/fs/search", s.handleSearch)
+	a("GET /api/fs/usage", s.handleUsage)
 
 	a("POST /api/uploads", s.handleUploadCreate)
 	a("GET /api/uploads", s.handleUploadList)

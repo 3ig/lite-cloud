@@ -1,7 +1,7 @@
 // App-wide state as signals: who is signed in, where we are, view preferences.
 import { effect, signal } from '@preact/signals';
 import { api } from '../lib/api';
-import type { ServerInfo, UpdateStatus, User } from '../lib/types';
+import type { DiskUsage, ServerInfo, UpdateStatus, User } from '../lib/types';
 import { getThemePref, setThemePref, type ThemePref } from '../lib/theme';
 
 function localGet(k: string): string | null { try { return localStorage.getItem('lc:' + k); } catch { return null; } }
@@ -13,6 +13,20 @@ function localSet(k: string, v: string | null): void {
 export const auth = signal<'checking' | 'signed-out' | 'signed-in'>('checking');
 export const user = signal<User | null>(null);
 export const server = signal<ServerInfo | null>(null);
+
+// How full the disk is. loadUsage is cheap on the server but called from many
+// places (uploads, deletes, navigation), so calls close together are merged.
+export const usage = signal<DiskUsage | null>(null);
+let usageTimer = 0, usageLast = 0;
+export function loadUsage(): void {
+  if (usageTimer) return;
+  const wait = Math.max(0, usageLast + 2000 - Date.now());
+  usageTimer = window.setTimeout(async () => {
+    usageLast = Date.now();
+    try { usage.value = await api<DiskUsage>('GET', '/api/fs/usage'); } catch { /* keep the last value */ }
+    usageTimer = 0;
+  }, wait);
+}
 
 // Whether a newer lite-cloud release exists (the server checks GitHub daily).
 export const update = signal<UpdateStatus | null>(null);

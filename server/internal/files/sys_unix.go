@@ -25,13 +25,25 @@ func renameAt(fromDir *os.File, fromName string, toDir *os.File, toName string) 
 
 func isCrossDevice(err error) bool { return errors.Is(err, unix.EXDEV) }
 
-// freeSpace returns the bytes available to unprivileged users at path.
-func freeSpace(path string) (uint64, error) {
+// DiskUsage reports the filesystem holding path: its size, the bytes in use,
+// and the bytes still free for us to write. free leaves out space reserved for
+// root, so used + free can be less than total.
+func DiskUsage(path string) (total, used, free uint64, err error) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(path, &st); err != nil {
-		return 0, err
+		return 0, 0, 0, err
 	}
-	return uint64(st.Bavail) * uint64(st.Bsize), nil
+	bs := uint64(st.Bsize)
+	total = uint64(st.Blocks) * bs
+	used = total - uint64(st.Bfree)*bs
+	free = uint64(st.Bavail) * bs
+	return total, used, free, nil
+}
+
+// freeSpace returns the bytes free for us to write on path's filesystem.
+func freeSpace(path string) (uint64, error) {
+	_, _, free, err := DiskUsage(path)
+	return free, err
 }
 
 // sameDevice reports whether two paths are on the same filesystem.

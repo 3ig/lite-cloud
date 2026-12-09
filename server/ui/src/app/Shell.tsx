@@ -6,6 +6,7 @@ import {
 } from 'lucide-preact';
 import { api, errMsg } from '../lib/api';
 import { brandName } from '../lib/brand';
+import { fmtSize } from '../lib/format';
 import { dragHasFiles, fromDrop } from '../lib/picked';
 import { toast } from '../ui/toast';
 import { Button } from '../ui/Button';
@@ -15,7 +16,7 @@ import { SearchView } from './SearchView';
 import { SettingsView } from './SettingsView';
 import { SharesView } from './SharesView';
 import { TrashView } from './TrashView';
-import { auth, currentDir, hashFor, navigate, navOpen, route, search, theme, update, user, type Route } from './state';
+import { auth, currentDir, hashFor, navigate, navOpen, route, search, refreshTick, theme, update, usage, loadUsage, user, type Route } from './state';
 import { addUploads, uploads, panelOpen, UploadsPanel } from './uploads';
 
 export function Shell() {
@@ -82,6 +83,37 @@ async function signOut() {
   auth.value = 'signed-out';
 }
 
+// How full the disk is: "120 GB used", "380 GB free", and a bar. Refreshed on
+// navigation, after uploads and deletes (they call loadUsage) and every 5 min.
+function StorageMeter() {
+  const r = route.value, tick = refreshTick.value;
+  useEffect(() => { loadUsage(); }, [r, tick]);
+  useEffect(() => {
+    const t = window.setInterval(loadUsage, 5 * 60 * 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  const u = usage.value;
+  if (!u || !u.total) return null;
+  const pct = Math.min(100, Math.round((u.used / u.total) * 100));
+  const low = u.free < u.total * 0.1;
+  return (
+    <div class={'storage' + (low ? ' storage-low' : '')} title={`${fmtSize(u.used)} used, ${fmtSize(u.free)} free of ${fmtSize(u.total)}`}>
+      <div class="storage-head">
+        <HardDrive />
+        <span class="grow">Storage</span>
+        <span class="storage-pct">{pct}%</span>
+      </div>
+      <div class="storage-bar" role="meter" aria-label="Disk space used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct}% used`}>
+        <span style={{ width: pct + '%' }} />
+      </div>
+      <div class="storage-text">
+        <span><b>{fmtSize(u.used)}</b> used</span>
+        <span><b>{fmtSize(u.free)}</b> free</span>
+      </div>
+    </div>
+  );
+}
+
 function Sidebar() {
   const r = route.value;
   const u = user.value!;
@@ -108,6 +140,7 @@ function Sidebar() {
         })}
       </nav>
       <div class="sidebar-foot">
+        <StorageMeter />
         <div class="user-chip">
           <span class="avatar" aria-hidden="true">{u.username.slice(0, 2)}</span>
           <div class="grow">

@@ -17,7 +17,7 @@ import { Dialog, openDialog } from '../ui/dialog';
 import { Button } from '../ui/Button';
 import { Thumb } from '../ui/misc';
 import { toast } from '../ui/toast';
-import { navigate, refresh, route } from './state';
+import { loadUsage, navigate, refresh, route } from './state';
 
 type Status = 'queued' | 'uploading' | 'retrying' | 'conflict' | 'done' | 'cancelled' | 'skipped' | 'error';
 
@@ -288,6 +288,7 @@ async function runInner(uid: number, job: Job, target: string, key: string): Pro
   localSet(key, null);
   patch(uid, { status: 'done', sent: file.size, rate: 0 });
   refreshFor(target);
+  loadUsage();
 }
 
 // XHR (not fetch) so there are upload progress events.

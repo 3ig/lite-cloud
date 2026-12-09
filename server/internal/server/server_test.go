@@ -1090,3 +1090,18 @@ func TestParseVersion(t *testing.T) {
 		}
 	}
 }
+
+// Disk usage reports the filesystem holding the served folder.
+func TestDiskUsage(t *testing.T) {
+	e := newTestEnv(t)
+	resp := e.do("GET", "/api/fs/usage", nil, nil, true)
+	expect(t, resp, 200)
+	var u struct{ Total, Used, Free uint64 }
+	readJSON(t, resp, &u)
+	if u.Total == 0 || u.Used > u.Total || u.Free > u.Total || u.Used+u.Free > u.Total {
+		t.Fatalf("implausible usage: %+v", u)
+	}
+	resp = e.do("GET", "/api/fs/usage", nil, nil, false)
+	expect(t, resp, 401)
+	resp.Body.Close()
+}

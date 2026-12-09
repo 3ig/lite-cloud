@@ -371,6 +371,19 @@ so there is no `Content-Length`. If the server hits an error midway, it drops th
 connection instead of finishing a truncated archive. Errors before streaming
 starts: `404`, `400 not_a_directory`.
 
+### `GET /api/fs/usage`
+
+How full the disk holding the served folder is, in bytes. Response `200`:
+
+```json
+{"total": 500107862016, "used": 120034537472, "free": 354975449088}
+```
+
+It describes the whole filesystem, so other data on the same disk counts as
+`used`, and so does the trash. `free` is the space lite-cloud can still write;
+it leaves out blocks the filesystem reserves for root, so `used + free` can be
+less than `total`.
+
 ### `GET /api/fs/search?path=/&q=holiday%20beach[&limit=500]`
 
 Walks the folder tree under `path` and returns entries whose **name** contains every

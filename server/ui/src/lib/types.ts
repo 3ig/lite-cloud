@@ -28,6 +28,13 @@ export interface ServerInfo {
   trash_days: number;
 }
 
+// GET /api/fs/usage: the disk holding the served folder, in bytes.
+export interface DiskUsage {
+  total: number;
+  used: number;
+  free: number;
+}
+
 // GET /api/update
 export interface UpdateStatus {
   enabled: boolean;
