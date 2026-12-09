@@ -39,6 +39,7 @@ type Server struct {
 	tokens     *tokenCache
 	davAuth    *davAuthCache
 	shareKey   []byte
+	brand      brandState
 	handler    http.Handler
 
 	// now is replaceable in tests.
@@ -58,6 +59,9 @@ func New(cfg *config.Config, st *store.Store, fsys *files.FS, log *slog.Logger) 
 		shareLimit: newLimiter(10, 15*time.Minute),
 		tokens:     newTokenCache(), davAuth: newDavAuthCache(),
 		shareKey: key, now: time.Now,
+	}
+	if err := s.loadBranding(); err != nil {
+		return nil, err
 	}
 	s.handler = s.routes()
 	return s, nil
@@ -100,6 +104,7 @@ func (s *Server) routes() http.Handler {
 	// Public
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.Handle("GET /static/", staticHandler())
+	mux.HandleFunc("GET /brand.css", s.handleBrandCSS)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /api/info", s.handleInfo)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
@@ -113,6 +118,7 @@ func (s *Server) routes() http.Handler {
 	a("GET /api/auth/tokens", s.handleListTokens)
 	a("POST /api/auth/tokens", s.handleCreateToken)
 	a("DELETE /api/auth/tokens/{id}", s.handleDeleteToken)
+	a("PUT /api/settings/branding", s.handleSetBranding)
 
 	a("GET /api/fs/list", s.handleList)
 	a("GET /api/fs/stat", s.handleStat)

@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   ChevronRight, Cloud, CloudUpload, Folder, HardDrive, Link2, LogOut, Menu, Monitor, Moon, Search, Settings, Sun, Trash2, X,
 } from 'lucide-preact';
-import { api } from '../lib/api';
+import { api, errMsg } from '../lib/api';
+import { brandName } from '../lib/brand';
+import { dragHasFiles, fromDrop } from '../lib/picked';
+import { toast } from '../ui/toast';
 import { Button } from '../ui/Button';
 import { openMenu } from '../ui/menu';
 import { FilesView } from './FilesView';
@@ -12,7 +15,7 @@ import { SearchView } from './SearchView';
 import { SettingsView } from './SettingsView';
 import { SharesView } from './SharesView';
 import { TrashView } from './TrashView';
-import { auth, currentDir, hashFor, navOpen, route, search, theme, user, type Route } from './state';
+import { auth, currentDir, hashFor, navigate, navOpen, route, search, theme, user, type Route } from './state';
 import { addUploads, uploads, panelOpen, UploadsPanel } from './uploads';
 
 export function Shell() {
@@ -22,8 +25,8 @@ export function Shell() {
   useEffect(() => {
     const title = r.view === 'files' ? (r.path === '/' ? 'Files' : r.path.slice(r.path.lastIndexOf('/') + 1))
       : r.view === 'shares' ? 'Share links' : r.view === 'trash' ? 'Trash' : 'Settings';
-    document.title = (searching ? `Search: ${search.value} · ` : '') + title + ' · lite-cloud';
-  }, [r, searching, search.value]);
+    document.title = (searching ? `Search: ${search.value} · ` : '') + title + ' · ' + brandName.value;
+  }, [r, searching, search.value, brandName.value]);
 
   useEffect(() => {
     if (!navOpen.value) return;
@@ -42,7 +45,7 @@ export function Shell() {
       {navOpen.value && <div class="backdrop nav-backdrop" onClick={() => { navOpen.value = false; }} />}
       <div class="content">
         <Header />
-        <main class="main" id="main">
+        <main class="main" id="main" data-drop={r.view === 'files' ? r.path : undefined}>
           {r.view === 'files' && (searching ? <SearchView dir={r.path} text={search.value.trim()} /> : <FilesView path={r.path} />)}
           {r.view === 'shares' && <SharesView />}
           {r.view === 'trash' && <TrashView />}
@@ -88,14 +91,14 @@ function Sidebar() {
       <div class="sidebar-head">
         <span class="brand-mark"><Cloud /></span>
         <div class="grow">
-          <div class="brand-name">lite-cloud</div>
+          <div class="brand-name truncate" title={brandName.value}>{brandName.value}</div>
         </div>
         <Button variant="ghost" size="icon-sm" class="menu-close" aria-label="Close menu" onClick={() => { navOpen.value = false; }}><X /></Button>
       </div>
       <nav class="nav">
         {navItems.map(it => {
           const I = it.icon;
-          return <a key={it.href} href={it.href} class="nav-item" aria-current={it.active(r) ? 'page' : undefined}><I />{it.label}</a>;
+          return <a key={it.href} href={it.href} class="nav-item" data-drop={it.href === '#/' ? '/' : undefined} aria-current={it.active(r) ? 'page' : undefined}><I />{it.label}</a>;
         })}
       </nav>
       <div class="sidebar-foot">
@@ -181,14 +184,14 @@ function Crumbs({ r }: { r: Route }) {
   const isSearch = search.value.trim() !== '';
   return (
     <nav ref={ref} class="crumbs" aria-label="Breadcrumb">
-      {parts.length || isSearch ? <a class="crumb" href="#/"><HardDrive />Files</a> : <span class="crumb" aria-current="page"><HardDrive />Files</span>}
+      {parts.length || isSearch ? <a class="crumb" href="#/" data-drop="/"><HardDrive />Files</a> : <span class="crumb" data-drop="/" aria-current="page"><HardDrive />Files</span>}
       {parts.map((p, i) => {
         const path = '/' + parts.slice(0, i + 1).join('/');
         const last = i === parts.length - 1 && !isSearch;
         return (
           <span key={path} class="row-flex" style={{ gap: '0.125rem' }}>
             <ChevronRight class="crumb-sep" />
-            {last ? <span class="crumb" aria-current="page">{p}</span> : <a class="crumb" href={hashFor(path)}>{p}</a>}
+            {last ? <span class="crumb" data-drop={path} aria-current="page">{p}</span> : <a class="crumb" href={hashFor(path)} data-drop={path}>{p}</a>}
           </span>
         );
       })}
@@ -197,41 +200,77 @@ function Crumbs({ r }: { r: Route }) {
   );
 }
 
-// Drag files from the desktop anywhere onto the folder view.
+// Drag files or folders from the desktop onto the page. The drop goes into the
+// element under the pointer with a data-drop folder path: a folder row or tile, a
+// breadcrumb, the "Files" nav item, or else the open folder (the <main> element).
+// Holding a drag over a folder for a moment opens it, so files can be dropped
+// deeper without letting go.
 function DropZone() {
-  const [over, setOver] = useState(false);
+  const [target, setTarget] = useState<string | null | undefined>(undefined); // undefined = no drag
   useEffect(() => {
-    let depth = 0;
-    const hasFiles = (ev: DragEvent) => !!ev.dataTransfer?.types.includes('Files');
-    const enter = (ev: DragEvent) => { if (hasFiles(ev) && route.value.view === 'files') { depth++; setOver(true); } };
-    const leave = () => { if (--depth <= 0) { depth = 0; setOver(false); } };
-    const overFn = (ev: DragEvent) => { if (hasFiles(ev)) ev.preventDefault(); };
-    const drop = (ev: DragEvent) => {
-      if (!ev.dataTransfer?.files.length) return;
-      ev.preventDefault();
-      depth = 0; setOver(false);
-      if (route.value.view === 'files') addUploads([...ev.dataTransfer.files], currentDir());
+    let lit: HTMLElement | null = null;
+    let springTimer = 0, idleTimer = 0;
+    const light = (el: HTMLElement | null) => {
+      if (el === lit) return;
+      lit?.classList.remove('drop-target');
+      lit = el;
+      clearTimeout(springTimer);
+      if (!el) return;
+      el.classList.add('drop-target');
+      const dir = el.dataset.drop!;
+      if (el.dataset.spring != null) springTimer = window.setTimeout(() => { if (lit === el) navigate(dir); }, 1000);
     };
-    document.addEventListener('dragenter', enter);
+    const reset = () => {
+      light(null);
+      clearTimeout(idleTimer);
+      document.body.classList.remove('dragging-files');
+      setTarget(undefined);
+    };
+    const find = (ev: DragEvent) => (ev.target instanceof Element ? ev.target.closest<HTMLElement>('[data-drop]') : null);
+    const over = (ev: DragEvent) => {
+      if (!dragHasFiles(ev) || auth.value !== 'signed-in') return;
+      ev.preventDefault();
+      const el = find(ev);
+      light(el);
+      ev.dataTransfer!.dropEffect = el ? 'copy' : 'none';
+      document.body.classList.add('dragging-files');
+      setTarget(el ? el.dataset.drop! : null);
+      // dragover repeats while the pointer is over the page; when it stops, the drag left.
+      clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(reset, 250);
+    };
+    const leave = (ev: DragEvent) => { if (!ev.relatedTarget) reset(); };
+    const drop = (ev: DragEvent) => {
+      if (!dragHasFiles(ev)) return;
+      ev.preventDefault();
+      const dir = find(ev)?.dataset.drop;
+      const dt = ev.dataTransfer!;
+      reset();
+      if (dir == null || auth.value !== 'signed-in') return;
+      fromDrop(dt).then(p => {
+        if (!p.files.length && !p.dirs.length) { toast('Nothing to upload: the drop had no files.'); return; }
+        addUploads(p, dir);
+      }, err => toast.error('Could not read the dropped files: ' + errMsg(err)));
+    };
+    document.addEventListener('dragover', over);
     document.addEventListener('dragleave', leave);
-    document.addEventListener('dragover', overFn);
     document.addEventListener('drop', drop);
+    document.addEventListener('dragend', reset);
     return () => {
-      document.removeEventListener('dragenter', enter);
+      reset();
+      document.removeEventListener('dragover', over);
       document.removeEventListener('dragleave', leave);
-      document.removeEventListener('dragover', overFn);
       document.removeEventListener('drop', drop);
+      document.removeEventListener('dragend', reset);
     };
   }, []);
-  if (!over) return null;
-  const dir = currentDir();
+  if (target === undefined) return null;
   return (
-    <div class="dropzone" aria-hidden="true">
-      <div class="dropzone-box">
-        <CloudUpload />
-        <strong>Drop to upload</strong>
-        <span class="muted">to {dir === '/' ? 'Files' : dir}</span>
-      </div>
+    <div class={'drop-hint' + (target == null ? ' none' : '')} aria-hidden="true">
+      <CloudUpload />
+      {target == null
+        ? <span>Drop onto a folder to upload</span>
+        : <span>Drop to upload to <strong>{target === '/' ? 'Files' : target.slice(target.lastIndexOf('/') + 1)}</strong></span>}
     </div>
   );
 }

@@ -2,13 +2,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { Cloud, LoaderCircle } from 'lucide-preact';
 import { api, ApiError, errMsg } from '../lib/api';
 import { Button } from '../ui/Button';
+import { brandName } from '../lib/brand';
 
 export function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { document.title = 'Sign in · lite-cloud'; }, []);
+  useEffect(() => { document.title = 'Sign in · ' + brandName.value; }, [brandName.value]);
 
   const submit = async (ev: Event) => {
     ev.preventDefault();
@@ -32,7 +33,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
         <form class="card" onSubmit={submit}>
           <div class="card-header" style={{ alignItems: 'center', textAlign: 'center' }}>
             <span class="brand-mark"><Cloud /></span>
-            <h1 class="card-title" style={{ fontSize: '1.25rem' }}>Sign in to lite-cloud</h1>
+            <h1 class="card-title" style={{ fontSize: '1.25rem' }}>Sign in to {brandName.value}</h1>
             <p class="card-description">Your files, at home and on the go.</p>
           </div>
           <div class="card-content stack">

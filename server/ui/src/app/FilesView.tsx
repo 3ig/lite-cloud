@@ -1,10 +1,11 @@
 // The folder view: toolbar plus the folder's contents.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  ArrowDownWideNarrow, CloudUpload, Eye, EyeOff, FolderPlus, FolderSearch, LayoutGrid, List, RotateCcw, Upload,
+  ArrowDownWideNarrow, ChevronDown, CloudUpload, Eye, EyeOff, FilePlus, FolderPlus, FolderSearch, FolderUp, LayoutGrid, List, RotateCcw, Upload,
 } from 'lucide-preact';
 import { api, ApiError, errMsg, q } from '../lib/api';
 import { plural } from '../lib/format';
+import { fromInput } from '../lib/picked';
 import type { Entry, ListResponse } from '../lib/types';
 import { Button } from '../ui/Button';
 import { openMenu } from '../ui/menu';
@@ -21,6 +22,7 @@ export function FilesView({ path }: { path: string }) {
   const [error, setError] = useState<{ msg: string; code: string } | null>(null);
   const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -51,23 +53,34 @@ export function FilesView({ path }: { path: string }) {
     { label: showHidden.value ? 'Hide hidden files' : 'Show hidden files', icon: showHidden.value ? EyeOff : Eye, onSelect: () => { showHidden.value = !showHidden.value; } },
   ], 'Sort by');
 
+  const pickFiles = () => fileInput.current?.click();
+  const uploadMenu = (ev: MouseEvent) => openMenu({ anchor: ev.currentTarget as HTMLElement, align: 'start' }, [
+    { label: 'Upload files', icon: FilePlus, onSelect: pickFiles },
+    { label: 'Upload a folder', icon: FolderUp, onSelect: () => folderInput.current?.click() },
+  ]);
+  const onPicked = (ev: Event) => {
+    const input = ev.currentTarget as HTMLInputElement;
+    addUploads(fromInput(input.files), path);
+    input.value = '';
+  };
+
   return (
     <>
       <div class="toolbar">
-        <Button onClick={() => fileInput.current?.click()}><Upload />Upload</Button>
+        <span class="split-btn">
+          <Button onClick={pickFiles}><Upload />Upload</Button>
+          <Button aria-label="More upload options" aria-haspopup="menu" title="Upload files or a folder" onClick={uploadMenu}><ChevronDown /></Button>
+        </span>
         <Button variant="outline" onClick={() => newFolder(path)} aria-label="New folder" title="New folder"><FolderPlus /><span class="label-sm-hide">New folder</span></Button>
         <span class="spacer" />
         {shown && <span class="count">{plural(shown.length, 'item')}{!showHidden.value && hiddenCount ? ` · ${hiddenCount} hidden` : ''}</span>}
         <Button variant="outline" size="sm" aria-haspopup="menu" onClick={sortMenu} aria-label="Sort and view options">
-          <ArrowDownWideNarrow />{sortLabels[sort.value.key]}
+          <ArrowDownWideNarrow /><span class="label-sm-hide">{sortLabels[sort.value.key]}</span>
         </Button>
         <Segmented iconOnly label="Layout" value={layout.value} onChange={v => { layout.value = v; }}
           options={[{ value: 'list', label: 'List view', icon: List }, { value: 'grid', label: 'Grid view', icon: LayoutGrid }]} />
-        <input ref={fileInput} type="file" multiple hidden onChange={ev => {
-          const input = ev.currentTarget;
-          addUploads([...(input.files || [])], path);
-          input.value = '';
-        }} />
+        <input ref={fileInput} type="file" multiple hidden onChange={onPicked} />
+        <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: true }} onChange={onPicked} />
       </div>
 
       {error ? (
@@ -81,12 +94,22 @@ export function FilesView({ path }: { path: string }) {
       ) : shown == null ? (
         <ListSkeleton layout={layout.value} />
       ) : shown.length === 0 ? (
-        <Empty icon={CloudUpload} title={entries!.length ? 'Only hidden files here' : 'This folder is empty'}
-          action={entries!.length
-            ? <Button variant="outline" onClick={() => { showHidden.value = true; }}><Eye />Show hidden files</Button>
-            : <Button variant="outline" onClick={() => fileInput.current?.click()}><Upload />Upload files</Button>}>
-          {entries!.length ? `${plural(entries!.length, 'hidden item')} (names starting with a dot).` : 'Drop files anywhere on this page, or use Upload.'}
-        </Empty>
+        entries!.length ? (
+          <Empty icon={EyeOff} title="Only hidden files here"
+            action={<Button variant="outline" onClick={() => { showHidden.value = true; }}><Eye />Show hidden files</Button>}>
+            {`${plural(entries!.length, 'hidden item')} (names starting with a dot).`}
+          </Empty>
+        ) : (
+          <div class="drop-empty">
+            <span class="drop-empty-icon"><CloudUpload /></span>
+            <div class="empty-title">Drop files or folders here</div>
+            <p class="empty-text">This folder is empty. Drag files from your computer, or choose them.</p>
+            <div class="row-flex">
+              <Button variant="outline" onClick={pickFiles}><FilePlus />Choose files</Button>
+              <Button variant="outline" onClick={() => folderInput.current?.click()}><FolderUp />Choose a folder</Button>
+            </div>
+          </div>
+        )
       ) : (
         <EntryList entries={shown} layout={layout.value} sortable />
       )}

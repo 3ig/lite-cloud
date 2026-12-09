@@ -11,16 +11,18 @@ import { Login } from './app/Login';
 import { Shell } from './app/Shell';
 import { auth, server, user } from './app/state';
 import { notePendingUploads } from './app/uploads';
+import { loadBrand, setBrand } from './lib/brand';
 
 async function boot(): Promise<void> {
   try {
     const me = await api<Me>('GET', '/api/me');
     user.value = me.user;
     server.value = me.server;
+    setBrand(me.server);
     auth.value = 'signed-in';
     notePendingUploads();
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) { auth.value = 'signed-out'; return; }
+    if (e instanceof ApiError && e.status === 401) { auth.value = 'signed-out'; loadBrand(); return; }
     auth.value = 'signed-out';
     toast.error('Could not reach the server: ' + errMsg(e));
   }

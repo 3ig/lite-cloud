@@ -13,7 +13,7 @@ const pageCSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self
 	"script-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; " +
 	"form-action 'self'; frame-ancestors 'none'"
 
-func servePage(w http.ResponseWriter, name string, status int) {
+func (s *Server) servePage(w http.ResponseWriter, name string, status int) {
 	b, err := webFS.ReadFile("web/" + name)
 	if err != nil {
 		http.Error(w, "missing page", http.StatusInternalServerError)
@@ -24,11 +24,11 @@ func servePage(w http.ResponseWriter, name string, status int) {
 	h.Set("Content-Security-Policy", pageCSP)
 	h.Set("Cache-Control", "no-cache")
 	w.WriteHeader(status)
-	w.Write(b)
+	w.Write(s.brandPage(b))
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	servePage(w, "index.html", http.StatusOK)
+	s.servePage(w, "index.html", http.StatusOK)
 }
 
 func staticHandler() http.Handler {

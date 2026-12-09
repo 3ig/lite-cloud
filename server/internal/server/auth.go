@@ -231,8 +231,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serverInfo() map[string]any {
+	b := s.branding()
 	return map[string]any{
-		"name": "lite-cloud", "version": Version, "webdav": *s.cfg.WebDAV,
+		"name": b.Name, "accent": b.Accent, "version": Version, "webdav": *s.cfg.WebDAV,
 		"video_thumbnails": s.thumbs.FFmpeg() != "",
 		"chunk_size":       files.ChunkSize, "max_chunk_size": files.MaxChunkSize,
 		"trash_days": s.cfg.TrashDays, "base_url": s.cfg.BaseURL,

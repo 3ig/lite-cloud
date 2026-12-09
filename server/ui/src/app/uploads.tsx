@@ -1,21 +1,25 @@
 // Chunked, resumable uploads and the panel that shows them.
 //
-// Files go in chunks of the server's chunk_size (32 MiB). The upload id is kept in
-// localStorage per file, so after a dropped connection or a reload, uploading the
-// same file to the same folder continues where it stopped.
+// Files go in chunks of the server's chunk_size (32 MiB), three files at a time.
+// The upload id is kept in localStorage per file, so after a dropped connection or
+// a reload, uploading the same file to the same folder continues where it stopped.
+// Dropped folders keep their structure: missing folders are created on the way.
 import { computed, signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
-import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, LoaderCircle, RotateCcw, X } from 'lucide-preact';
+import {
+  ChevronDown, ChevronUp, CircleAlert, CircleCheck, FolderOpen, LoaderCircle, RotateCcw, X,
+} from 'lucide-preact';
 import { api, ApiError, errCode, errMsg, joinPath, parentOf, unauthorized } from '../lib/api';
 import { fmtSize, plural } from '../lib/format';
+import type { PickResult } from '../lib/picked';
 import type { ErrorBody, Upload } from '../lib/types';
-import { confirmDialog } from '../ui/dialog';
+import { Dialog, openDialog } from '../ui/dialog';
 import { Button } from '../ui/Button';
 import { Thumb } from '../ui/misc';
 import { toast } from '../ui/toast';
-import { currentDir, refresh, route } from './state';
+import { navigate, refresh, route } from './state';
 
-type Status = 'queued' | 'uploading' | 'retrying' | 'done' | 'cancelled' | 'skipped' | 'error';
+type Status = 'queued' | 'uploading' | 'retrying' | 'conflict' | 'done' | 'cancelled' | 'skipped' | 'error';
 
 export interface UploadView {
   uid: number;
@@ -28,16 +32,22 @@ export interface UploadView {
   error?: string;
 }
 
+/** Files added together (one drop or one pick) share a choice for name conflicts. */
+interface Batch { dir: string; conflict: 'ask' | 'replace' | 'skip'; pending: number }
+
 // Runtime data that doesn't belong in the rendered state.
-interface Job { file: File; overwrite: boolean; id?: string; xhr?: XMLHttpRequest; cancelled: boolean }
+interface Job { file: File; batch: Batch; overwrite: boolean; id?: string; xhr?: XMLHttpRequest; cancelled: boolean }
+
+const PARALLEL = 3;
 
 export const uploads = signal<UploadView[]>([]);
 const jobs = new Map<number, Job>();
 const queue: number[] = [];
-let running = false;
+let workers = 0;
 let nextUid = 1;
 
-const active = computed(() => uploads.value.filter(u => u.status === 'queued' || u.status === 'uploading' || u.status === 'retrying'));
+const isBusy = (s: Status) => s === 'queued' || s === 'uploading' || s === 'retrying' || s === 'conflict';
+const active = computed(() => uploads.value.filter(u => isBusy(u.status)));
 export const isUploading = () => active.value.length > 0;
 
 function patch(uid: number, p: Partial<UploadView>): void {
@@ -51,22 +61,59 @@ function localSet(k: string, v: string | null) {
 }
 const uploadKey = (file: File, target: string) => 'up:' + target + ':' + file.size + ':' + file.lastModified;
 
-export function addUploads(files: File[], dir = currentDir()): void {
-  if (!files.length) return;
-  const added: UploadView[] = files.map(file => {
+// ---- folders ----
+
+// Folders created (or being created) in this page's lifetime, by absolute path.
+const madeDirs = new Map<string, Promise<void>>();
+
+function ensureDir(path: string): Promise<void> {
+  if (path === '/') return Promise.resolve();
+  let p = madeDirs.get(path);
+  if (!p) {
+    p = api('POST', '/api/fs/mkdir', { path, parents: true }).then(() => {}, err => { madeDirs.delete(path); throw err; });
+    madeDirs.set(path, p);
+  }
+  return p;
+}
+
+// ---- queue ----
+
+/** Queue files (with relative paths) for upload into dir. */
+export function addUploads(pick: PickResult | File[], dir: string): void {
+  const p: PickResult = Array.isArray(pick) ? { files: pick.map(file => ({ file, rel: file.name })), dirs: [] } : pick;
+  if (!p.files.length && !p.dirs.length) return;
+  const batch: Batch = { dir, conflict: 'ask', pending: p.files.length };
+  // Folders that end up empty still get created.
+  const fileDirs = new Set(p.files.map(f => parentOf('/' + f.rel)));
+  const emptyDirs = p.dirs.filter(d => ![...fileDirs].some(fd => fd === '/' + d || fd.startsWith('/' + d + '/')));
+  if (emptyDirs.length) {
+    Promise.all(emptyDirs.map(d => ensureDir(joinPath(dir, d))))
+      .then(() => refreshFor(joinPath(dir, emptyDirs[0])))
+      .catch(err => toast.error('Could not create a folder: ' + errMsg(err)));
+  }
+  const added: UploadView[] = p.files.map(({ file, rel }) => {
     const uid = nextUid++;
-    jobs.set(uid, { file, overwrite: false, cancelled: false });
+    jobs.set(uid, { file, batch, overwrite: false, cancelled: false });
     queue.push(uid);
-    return { uid, name: file.name, target: joinPath(dir, file.name), size: file.size, sent: 0, rate: 0, status: 'queued' };
+    return { uid, name: file.name, target: joinPath(dir, rel), size: file.size, sent: 0, rate: 0, status: 'queued' };
   });
-  uploads.value = [...uploads.value, ...added];
+  // A new round of uploads starts with a fresh total: finished rows from the last one go.
+  const keep = isUploading() ? uploads.value : uploads.value.filter(u => u.status === 'error');
+  if (!isUploading()) for (const u of uploads.value) if (u.status !== 'error') jobs.delete(u.uid);
+  uploads.value = [...keep, ...added];
   panelOpen.value = true;
+  collapsed.value = false;
   pump();
 }
 
-async function pump(): Promise<void> {
-  if (running) return;
-  running = true;
+function pump(): void {
+  while (workers < PARALLEL && queue.length) {
+    workers++;
+    worker().finally(() => { workers--; });
+  }
+}
+
+async function worker(): Promise<void> {
   while (queue.length) {
     const uid = queue.shift()!;
     const job = jobs.get(uid);
@@ -74,20 +121,23 @@ async function pump(): Promise<void> {
     try { await run(uid, job); }
     catch (err) {
       if (job.cancelled) continue;
-      patch(uid, { status: 'error', error: errMsg(err) });
+      patch(uid, { status: 'error', error: errMsg(err), rate: 0 });
     }
   }
-  running = false;
 }
 
 function cancel(uid: number): void {
   const job = jobs.get(uid);
-  if (!job) return;
+  if (!job || !isBusy(get(uid).status)) return;
   job.cancelled = true;
   job.xhr?.abort();
   if (job.id) api('DELETE', '/api/uploads/' + job.id).catch(() => {});
   localSet(uploadKey(job.file, get(uid).target), null);
-  patch(uid, { status: 'cancelled' });
+  patch(uid, { status: 'cancelled', rate: 0 });
+}
+
+function cancelAll(): void {
+  for (const u of active.value) cancel(u.uid);
 }
 
 function retry(uid: number): void {
@@ -99,23 +149,89 @@ function retry(uid: number): void {
   pump();
 }
 
+function retryFailed(): void {
+  for (const u of uploads.value) if (u.status === 'error') retry(u.uid);
+}
+
 function remove(uid: number): void {
   jobs.delete(uid);
   uploads.value = uploads.value.filter(u => u.uid !== uid);
 }
 
 function clearFinished(): void {
-  for (const u of uploads.value) if (!['queued', 'uploading', 'retrying'].includes(u.status)) jobs.delete(u.uid);
-  uploads.value = active.value;
+  for (const u of uploads.value) if (!isBusy(u.status) && u.status !== 'error') jobs.delete(u.uid);
+  uploads.value = uploads.value.filter(u => isBusy(u.status) || u.status === 'error');
 }
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+// Refresh the open folder (once per burst) when an upload lands in it or below it.
+let refreshTimer = 0;
+function refreshFor(target: string): void {
+  const r = route.value;
+  if (r.view !== 'files') return;
+  const parent = parentOf(target);
+  if (parent !== r.path && !parent.startsWith(r.path === '/' ? '/' : r.path + '/')) return;
+  clearTimeout(refreshTimer);
+  refreshTimer = window.setTimeout(refresh, 300);
+}
+
+// ---- name conflicts ----
+
+let conflictChain: Promise<unknown> = Promise.resolve();
+
+/** Ask what to do with an existing file. Questions from parallel uploads wait in line. */
+function resolveConflict(job: Job, name: string): Promise<boolean> {
+  const next = conflictChain.then(async () => {
+    const b = job.batch;
+    if (b.conflict !== 'ask') return b.conflict === 'replace';
+    const more = b.pending > 1;
+    const res = await openDialog<{ replace: boolean; all: boolean }>(done => <ConflictDialog name={name} more={more} done={done} />, { replace: false, all: false });
+    if (res.all) b.conflict = res.replace ? 'replace' : 'skip';
+    return res.replace;
+  });
+  conflictChain = next.catch(() => {});
+  return next;
+}
+
+function ConflictDialog({ name, more, done }: { name: string; more: boolean; done: (v: { replace: boolean; all: boolean }) => void }) {
+  const [all, setAll] = useState(false);
+  return (
+    <Dialog title="File already exists" onClose={() => done({ replace: false, all: false })}
+      description={<>A file named <strong>{name}</strong> is already in this folder. Replacing it overwrites its contents.</>}
+      footer={<>
+        <Button variant="outline" data-autofocus onClick={() => done({ replace: false, all })}>Skip</Button>
+        <Button variant="destructive" onClick={() => done({ replace: true, all })}>Replace</Button>
+      </>}>
+      {more && (
+        <label class="check-row">
+          <input type="checkbox" checked={all} onChange={ev => setAll(ev.currentTarget.checked)} />
+          Do the same for other files in this upload
+        </label>
+      )}
+    </Dialog>
+  );
+}
+
+// ---- one file ----
 
 async function run(uid: number, job: Job): Promise<void> {
   const { file } = job;
   const target = get(uid).target;
   const key = uploadKey(file, target);
   patch(uid, { status: 'uploading', error: undefined });
+  try {
+    await runInner(uid, job, target, key);
+  } finally {
+    const s = get(uid)?.status;
+    if (s && !isBusy(s) && s !== 'error') job.batch.pending--;
+  }
+}
+
+async function runInner(uid: number, job: Job, target: string, key: string): Promise<void> {
+  const { file } = job;
+  const parent = parentOf(target);
+  if (parent !== job.batch.dir) await ensureDir(parent);
   let up: Upload | null = null;
   const saved = localGet(key);
   if (saved) {
@@ -127,8 +243,10 @@ async function run(uid: number, job: Job): Promise<void> {
       up = await api<Upload>('POST', '/api/uploads', { path: target, size: file.size, overwrite: job.overwrite, mtime: new Date(file.lastModified).toISOString() });
     } catch (err) {
       if (errCode(err) === 'exists' && !job.overwrite) {
-        const ok = await confirmDialog({ title: `Replace "${file.name}"?`, description: 'A file with this name already exists in this folder. Replacing it overwrites its contents.', confirm: 'Replace', destructive: true });
-        if (ok) { job.overwrite = true; return run(uid, job); }
+        patch(uid, { status: 'conflict' });
+        const replace = await resolveConflict(job, file.name);
+        if (job.cancelled) return;
+        if (replace) { job.overwrite = true; patch(uid, { status: 'uploading' }); return runInner(uid, job, target, key); }
         patch(uid, { status: 'skipped' });
         return;
       }
@@ -149,11 +267,11 @@ async function run(uid: number, job: Job): Promise<void> {
     try {
       up = await putChunk(job, up, file.slice(from, end), loaded => {
         const now = Date.now();
-        if (now - lastPaint < 120) return;
+        if (now - lastPaint < 150) return;
         lastPaint = now;
         const secs = (now - started) / 1000;
         const sent = from + loaded;
-        patch(uid, { sent, rate: secs > 1 ? (sent - startOffset) / secs : 0, status: 'uploading' });
+        patch(uid, { sent, rate: secs > 0.5 ? (sent - startOffset) / secs : 0, status: 'uploading' });
       });
       failures = 0;
       patch(uid, { sent: up.offset });
@@ -162,15 +280,14 @@ async function run(uid: number, job: Job): Promise<void> {
       if (err instanceof ApiError && err.body?.upload) { up = err.body.upload; if (err.code === 'offset_mismatch') continue; }
       if (err instanceof ApiError && err.status < 500 && err.status !== 408 && err.status !== 429) throw err;
       if (++failures > 8) throw new Error('Connection lost. Retry to continue where it stopped.');
-      patch(uid, { status: 'retrying' });
+      patch(uid, { status: 'retrying', rate: 0 });
       await sleep(Math.min(30000, 1000 * 2 ** failures));
       try { up = await api<Upload>('GET', '/api/uploads/' + up.id); } catch { /* try the chunk again */ }
     }
   }
   localSet(key, null);
-  patch(uid, { status: 'done', sent: file.size });
-  const r = route.value;
-  if (r.view === 'files' && parentOf(target) === r.path) refresh();
+  patch(uid, { status: 'done', sent: file.size, rate: 0 });
+  refreshFor(target);
 }
 
 // XHR (not fetch) so there are upload progress events.
@@ -211,60 +328,131 @@ window.addEventListener('beforeunload', ev => { if (isUploading()) { ev.preventD
 // ---- panel ----
 
 export const panelOpen = signal(false);
+const collapsed = signal(false);
+const MAX_ROWS = 150;
+
+function fmtEta(secs: number): string {
+  if (!isFinite(secs) || secs <= 0) return '';
+  if (secs < 10) return 'a few seconds left';
+  if (secs < 60) return `${Math.round(secs / 5) * 5} s left`;
+  if (secs < 3600) return `about ${Math.round(secs / 60)} min left`;
+  const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
+  return `about ${h} h${m ? ' ' + m + ' min' : ''} left`;
+}
+
+const folderLabel = (p: string) => p === '/' ? 'Files' : p.slice(p.lastIndexOf('/') + 1);
 
 export function UploadsPanel() {
-  const [collapsed, setCollapsed] = useState(false);
   const list = uploads.value;
   if (!panelOpen.value || !list.length) return null;
   const busy = active.value;
+  const counted = list.filter(u => u.status !== 'cancelled' && u.status !== 'skipped');
+  const total = counted.reduce((s, u) => s + u.size, 0);
+  const sent = counted.reduce((s, u) => s + Math.min(u.sent, u.size), 0);
+  const done = list.filter(u => u.status === 'done').length;
   const failed = list.filter(u => u.status === 'error').length;
-  const total = list.reduce((s, u) => s + (u.status === 'cancelled' || u.status === 'skipped' ? 0 : u.size), 0);
-  const sent = list.reduce((s, u) => s + (u.status === 'cancelled' || u.status === 'skipped' ? 0 : Math.min(u.sent, u.size)), 0);
-  const title = busy.length ? `Uploading ${plural(busy.length, 'file')}…` : failed ? `${plural(failed, 'upload')} failed` : 'Uploads complete';
+  const rate = list.reduce((s, u) => s + (u.status === 'uploading' ? u.rate : 0), 0);
+  const pct = total ? 100 * sent / total : busy.length ? 0 : 100;
+  const isCollapsed = collapsed.value;
+
+  let title: string, sub: string;
+  if (busy.length) {
+    title = `Uploading ${plural(busy.length, 'file')}`;
+    sub = [`${fmtSize(sent)} of ${fmtSize(total)}`, rate ? fmtSize(rate) + '/s' : '', rate ? fmtEta((total - sent) / rate) : ''].filter(Boolean).join(' · ');
+  } else if (failed) {
+    title = `${plural(failed, 'upload')} failed`;
+    sub = done ? `${plural(done, 'file')} uploaded` : 'Retry to continue where they stopped';
+  } else {
+    title = done ? `${plural(done, 'file')} uploaded` : 'Uploads finished';
+    const other = list.length - done;
+    sub = fmtSize(total) + (other ? ` · ${other} skipped or cancelled` : '');
+  }
+
+  // Busy and failed rows first (in the order they were added), finished ones after.
+  const ordered = [...list.filter(u => isBusy(u.status) || u.status === 'error'), ...list.filter(u => !isBusy(u.status) && u.status !== 'error').reverse()];
+  const rows = ordered.slice(0, MAX_ROWS);
+  const state = busy.length ? 'busy' : failed ? 'failed' : 'done';
+
   return (
-    <section class="uploads" aria-label="Uploads">
+    <section class={'uploads ' + state + (isCollapsed ? ' collapsed' : '')} aria-label="Uploads">
       <div class="uploads-head">
-        <span class="title">{title}</span>
-        {!busy.length && <Button variant="ghost" size="sm" onClick={clearFinished}>Clear</Button>}
-        <Button variant="ghost" size="icon-sm" aria-label={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed(!collapsed)}>
-          {collapsed ? <ChevronUp /> : <ChevronDown />}
+        <ProgressRing pct={pct} state={state} />
+        <button type="button" class="uploads-heading" onClick={() => { collapsed.value = !isCollapsed; }} aria-expanded={!isCollapsed}>
+          <span class="title truncate">{title}</span>
+          <span class="sub truncate" aria-live="polite">{sub}</span>
+        </button>
+        <Button variant="ghost" size="icon-sm" aria-label={isCollapsed ? 'Show uploads' : 'Hide upload list'} onClick={() => { collapsed.value = !isCollapsed; }}>
+          {isCollapsed ? <ChevronUp /> : <ChevronDown />}
         </Button>
         {!busy.length && <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => { panelOpen.value = false; clearFinished(); }}><X /></Button>}
       </div>
-      {busy.length > 0 && <div class="uploads-summary"><div style={{ width: (total ? 100 * sent / total : 0).toFixed(1) + '%' }} /></div>}
-      {!collapsed && (
-        <div class="uploads-list">
-          {list.map(u => <UploadRow key={u.uid} u={u} />)}
-        </div>
+      <div class="uploads-bar" role="progressbar" aria-label="Total upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+        <div style={{ width: pct.toFixed(1) + '%' }} />
+      </div>
+      {!isCollapsed && (
+        <>
+          <div class="uploads-list">
+            {rows.map(u => <UploadRow key={u.uid} u={u} />)}
+            {ordered.length > rows.length && <div class="uploads-more">and {plural(ordered.length - rows.length, 'more file')}</div>}
+          </div>
+          <div class="uploads-foot">
+            {busy.length > 0 && <Button variant="ghost" size="sm" onClick={cancelAll}>Cancel all</Button>}
+            {failed > 0 && <Button variant="ghost" size="sm" onClick={retryFailed}><RotateCcw />Retry failed</Button>}
+            <span class="spacer" />
+            {list.length > busy.length + failed && <Button variant="ghost" size="sm" onClick={clearFinished}>Clear finished</Button>}
+          </div>
+        </>
       )}
     </section>
   );
 }
 
+function ProgressRing({ pct, state }: { pct: number; state: 'busy' | 'failed' | 'done' }) {
+  if (state === 'done') return <span class="ring-icon ok"><CircleCheck /></span>;
+  if (state === 'failed') return <span class="ring-icon bad"><CircleAlert /></span>;
+  const r = 15, c = 2 * Math.PI * r;
+  return (
+    <span class="ring" aria-hidden="true">
+      <svg viewBox="0 0 36 36">
+        <circle class="ring-track" cx="18" cy="18" r={r} />
+        <circle class="ring-fill" cx="18" cy="18" r={r} stroke-dasharray={c.toFixed(2)} stroke-dashoffset={(c * (1 - pct / 100)).toFixed(2)} />
+      </svg>
+      <span class="ring-pct">{Math.floor(pct)}</span>
+    </span>
+  );
+}
+
 function UploadRow({ u }: { u: UploadView }) {
   const pct = u.size ? Math.min(100, 100 * u.sent / u.size) : u.status === 'done' ? 100 : 0;
+  const folder = parentOf(u.target);
+  const into = <span class="upload-folder">{folderLabel(folder)}</span>;
   let meta;
   switch (u.status) {
-    case 'queued': meta = 'Waiting…'; break;
-    case 'uploading': meta = `${fmtSize(u.sent)} of ${fmtSize(u.size)}${u.rate ? ' · ' + fmtSize(u.rate) + '/s' : ''}`; break;
+    case 'queued': meta = <>Waiting · {fmtSize(u.size)} to {into}</>; break;
+    case 'uploading': meta = <>{fmtSize(u.sent)} of {fmtSize(u.size)}{u.rate ? ' · ' + fmtSize(u.rate) + '/s' : ''}</>; break;
     case 'retrying': meta = <><LoaderCircle class="spin" size={12} />Connection problem, retrying…</>; break;
-    case 'done': meta = <><CircleCheck size={12} />{fmtSize(u.size)}</>; break;
+    case 'conflict': meta = <><CircleAlert size={12} />Already in {into}: replace or skip?</>; break;
+    case 'done': meta = <><CircleCheck size={12} />{fmtSize(u.size)} to {into}</>; break;
     case 'cancelled': meta = 'Cancelled'; break;
-    case 'skipped': meta = 'Skipped, the file exists'; break;
+    case 'skipped': meta = <>Skipped, already in {into}</>; break;
     case 'error': meta = <><CircleAlert size={12} />{u.error}</>; break;
   }
-  const busy = u.status === 'queued' || u.status === 'uploading' || u.status === 'retrying';
+  const busy = isBusy(u.status);
   return (
     <div class={'upload ' + u.status}>
       <Thumb entry={{ name: u.name, type: 'file' }} />
       <div class="upload-body">
-        <span class="upload-name truncate" title={u.target}>{u.name}</span>
-        {(busy || u.status === 'error') && <div class="progress"><div style={{ width: pct.toFixed(1) + '%' }} /></div>}
+        <div class="upload-line">
+          <span class="upload-name truncate" title={u.target}>{u.name}</span>
+          {(u.status === 'uploading' || u.status === 'retrying') && <span class="upload-pct">{Math.floor(pct)}%</span>}
+        </div>
+        {(u.status === 'uploading' || u.status === 'retrying' || u.status === 'error') && <div class="progress"><div style={{ width: pct.toFixed(1) + '%' }} /></div>}
         <span class="upload-meta truncate">{meta}</span>
       </div>
       {busy && <Button variant="ghost" size="icon-sm" aria-label={'Cancel ' + u.name} title="Cancel" onClick={() => cancel(u.uid)}><X /></Button>}
       {u.status === 'error' && <Button variant="ghost" size="icon-sm" aria-label={'Retry ' + u.name} title="Retry" onClick={() => retry(u.uid)}><RotateCcw /></Button>}
-      {!busy && u.status !== 'error' && <Button variant="ghost" size="icon-sm" aria-label={'Remove ' + u.name} title="Remove from list" onClick={() => remove(u.uid)}><X /></Button>}
+      {u.status === 'done' && <Button variant="ghost" size="icon-sm" aria-label={'Show ' + u.name + ' in its folder'} title="Show in folder" onClick={() => navigate(folder)}><FolderOpen /></Button>}
+      {(u.status === 'cancelled' || u.status === 'skipped' || u.status === 'error') && <Button variant="ghost" size="icon-sm" aria-label={'Remove ' + u.name} title="Remove from list" onClick={() => remove(u.uid)}><X /></Button>}
     </div>
   );
 }

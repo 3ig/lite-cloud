@@ -5,6 +5,7 @@ import {
   ChevronRight, Clock, Cloud, Download, EllipsisVertical, ExternalLink, FileArchive, FolderOpen, Hourglass, LoaderCircle, Lock,
   Monitor, Moon, SearchX, Sun, TriangleAlert,
 } from 'lucide-preact';
+import { brandName } from './lib/brand';
 import { fmtDate, fmtDateTime, fmtRelative, fmtSize, kindOf, plural } from './lib/format';
 import { getThemePref, setThemePref, type ThemePref } from './lib/theme';
 import type { Entry, ListResponse, ShareInfo } from './lib/types';
@@ -50,7 +51,7 @@ function SharePage() {
     <>
       <header class="share-top">
         <span class="brand-mark" style={{ width: '1.75rem', height: '1.75rem' }}><Cloud /></span>
-        <span class="brand-name">lite-cloud</span>
+        <span class="brand-name truncate">{brandName.value}</span>
         <span class="grow" />
         <ThemeButton />
       </header>

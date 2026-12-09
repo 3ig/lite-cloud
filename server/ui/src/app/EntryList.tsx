@@ -33,7 +33,7 @@ export function EntryList({ entries, layout, showPath, sortable }: Props) {
     return (
       <div class="grid" role="list">
         {entries.map(e => (
-          <div key={e.path} class="tile" role="listitem" tabIndex={0} title={e.name}
+          <div key={e.path} class="tile" role="listitem" tabIndex={0} title={e.name} {...dropAttrs(e)}
             onClick={() => openEntry(e, entries)} onContextMenu={ev => menu(e, ev)} onKeyDown={ev => onKey(e, ev)}>
             <Thumb entry={e} src={e.thumb ? thumbUrl(e, 256) : null} />
             <div class="tile-body">
@@ -63,7 +63,7 @@ export function EntryList({ entries, layout, showPath, sortable }: Props) {
       {entries.map(e => {
         const meta = (e.type === 'dir' ? '' : fmtSize(e.size) + ' · ') + fmtDate(e.mtime);
         return (
-          <div key={e.path} class="entry" role="row" tabIndex={0}
+          <div key={e.path} class="entry" role="row" tabIndex={0} {...dropAttrs(e)}
             onClick={() => openEntry(e, entries)} onContextMenu={ev => menu(e, ev)} onKeyDown={ev => onKey(e, ev)}>
             <span class="entry-main" role="cell">
               <Thumb entry={e} src={e.thumb ? thumbUrl(e, 128) : null} />
@@ -84,6 +84,9 @@ export function EntryList({ entries, layout, showPath, sortable }: Props) {
     </div>
   );
 }
+
+// Folders accept dropped files, and open when a drag rests on them.
+const dropAttrs = (e: Entry) => e.type === 'dir' ? { 'data-drop': e.path, 'data-spring': '' } : {};
 
 function SortButton({ k, label }: { k: SortKey; label: string }) {
   const s = sort.value;

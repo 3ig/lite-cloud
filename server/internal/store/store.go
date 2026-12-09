@@ -155,6 +155,26 @@ func nullTS(t *time.Time) any {
 	return t.Unix()
 }
 
+// Setting returns a stored setting ("" and false when it isn't set).
+func (s *Store) Setting(key string) (string, bool, error) {
+	var v string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key=?`, "setting:"+key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return v, err == nil, err
+}
+
+// SetSetting stores a setting; an empty value removes it.
+func (s *Store) SetSetting(key, value string) error {
+	if value == "" {
+		_, err := s.db.Exec(`DELETE FROM settings WHERE key=?`, "setting:"+key)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, "setting:"+key, value)
+	return err
+}
+
 // Secret returns a persistent random secret for name (created on first use).
 func (s *Store) Secret(name string) ([]byte, error) {
 	var v []byte

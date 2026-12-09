@@ -177,6 +177,7 @@ server.
 ```json
 {
   "name": "lite-cloud",
+  "accent": "default",
   "version": "0.1.0",
   "base_url": "https://cloud.example.com",
   "webdav": true,
@@ -187,7 +188,25 @@ server.
 }
 ```
 
+`name` is the instance name (`"lite-cloud"` unless it was changed), for apps to
+show. `accent` is the primary colour: `"default"`, a preset (`blue`, `violet`,
+`rose`, `red`, `orange`, `yellow`, `green`, `teal`) or a `"#rrggbb"` colour.
+
 `GET /healthz` returns `200 ok` (plain text) for monitoring.
+
+### `PUT /api/settings/branding`
+
+```json
+{"name": "Smith Family Cloud", "accent": "teal"}
+```
+
+Changes the instance name and primary colour for everyone, including the sign-in
+page and share pages. Any signed-in user can change them. Both fields are
+optional; an empty string resets that field to its default. The name has at most
+40 characters. Response `200`: `{"name", "accent"}`. Error: `400 bad_request`.
+
+`GET /brand.css` (no authentication) is the matching stylesheet. Every page loads
+it after `app.css`.
 
 ## Files
 

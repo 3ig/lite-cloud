@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Check, Copy, KeyRound, LoaderCircle, Monitor, Moon, Plus, Sun } from 'lucide-preact';
+import { Check, Copy, KeyRound, LoaderCircle, Monitor, Moon, Palette, Plus, Sun } from 'lucide-preact';
 import { api, errCode, errMsg } from '../lib/api';
+import { accent, accentPresets, brandName, DEFAULT_NAME, reloadBrandCss, setBrand } from '../lib/brand';
 import { fmtDate, fmtDay } from '../lib/format';
 import type { NewToken, TokenInfo } from '../lib/types';
 import { Button } from '../ui/Button';
@@ -15,11 +16,12 @@ export function SettingsView() {
       <div class="page-head">
         <div class="grow">
           <h1 class="page-title">Settings</h1>
-          <p class="page-sub">Your account, app tokens and how lite-cloud looks.</p>
+          <p class="page-sub">Your account, app tokens and how {brandName.value} looks.</p>
         </div>
       </div>
       <div class="settings">
         <Appearance />
+        <Branding />
         <Account />
         <Password />
         <Tokens />
@@ -46,6 +48,67 @@ function Appearance() {
     <Card title="Appearance" description="Light, dark, or follow your device.">
       <Segmented label="Theme" value={theme.value} onChange={v => { theme.value = v; }}
         options={[{ value: 'light', label: 'Light', icon: Sun }, { value: 'dark', label: 'Dark', icon: Moon }, { value: 'system', label: 'System', icon: Monitor }]} />
+    </Card>
+  );
+}
+
+async function saveBranding(body: { name?: string; accent?: string }): Promise<boolean> {
+  try {
+    const b = await api<{ name: string; accent: string }>('PUT', '/api/settings/branding', body);
+    setBrand(b);
+    if (body.accent !== undefined) reloadBrandCss();
+    return true;
+  } catch (err) {
+    toast.error(errMsg(err));
+    return false;
+  }
+}
+
+function Branding() {
+  const [name, setName] = useState(brandName.value);
+  const [busy, setBusy] = useState(false);
+  const current = accent.value;
+  const custom = current.startsWith('#') ? current : '';
+  const trimmed = name.trim().replace(/\s+/g, ' ');
+  const changed = (trimmed || DEFAULT_NAME) !== brandName.value;
+
+  const submit = async (ev: Event) => {
+    ev.preventDefault();
+    if (!changed) return;
+    setBusy(true);
+    if (await saveBranding({ name: trimmed })) { setName(brandName.value); toast.success('Name saved'); }
+    setBusy(false);
+  };
+  const pick = (id: string) => { if (id !== current) saveBranding({ accent: id }); };
+
+  return (
+    <Card title="Name and colour" description="For everyone on this server: the sidebar, the sign-in page and shared links.">
+      <form class="stack-sm" onSubmit={submit}>
+        <label class="label" for="brand-name">Name</label>
+        <div class="row-flex">
+          <input id="brand-name" class="input grow" value={name} maxLength={40} placeholder={DEFAULT_NAME}
+            onInput={ev => setName(ev.currentTarget.value)} autoComplete="off" />
+          <Button type="submit" variant="outline" disabled={!changed || busy}>{busy ? <LoaderCircle class="spin" /> : null}Save</Button>
+        </div>
+        <p class="hint">Shown instead of "{DEFAULT_NAME}". Leave it empty to go back to the default.</p>
+      </form>
+      <div class="stack-sm" style={{ marginTop: '1.5rem' }}>
+        <span class="label" id="accent-label">Primary colour</span>
+        <div class="swatches" role="radiogroup" aria-labelledby="accent-label">
+          {accentPresets.map(p => (
+            <button key={p.id} type="button" role="radio" aria-checked={current === p.id} class="swatch" title={p.label} aria-label={p.label}
+              style={{ background: p.swatch }} onClick={() => pick(p.id)}>
+              {current === p.id && <Check />}
+            </button>
+          ))}
+          <label class={'swatch swatch-custom' + (custom ? ' selected' : '')} title="Custom colour" style={custom ? { background: custom } : undefined}>
+            <input type="color" aria-label="Custom colour" value={custom || '#3b82f6'}
+              onChange={ev => pick(ev.currentTarget.value)} />
+            {custom ? <Check /> : <Palette />}
+          </label>
+        </div>
+        <p class="hint">Buttons, focus rings, progress bars and the logo use it. {custom ? `Custom: ${custom}` : ''}</p>
+      </div>
     </Card>
   );
 }
@@ -89,7 +152,7 @@ function Password() {
   };
   return (
     <Card title="Change password" description="This signs out every browser. Apps using tokens stay signed in.">
-      <form class="stack" onSubmit={submit}>
+      <form class="stack-sm" onSubmit={submit}>
         {/* Hidden username field so password managers know which account this is. */}
         <input type="text" autocomplete="username" value={user.value?.username} hidden readOnly />
         <div class="field">

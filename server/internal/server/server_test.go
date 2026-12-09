@@ -791,3 +791,62 @@ func TestWebUIServed(t *testing.T) {
 		expect(t, e.public("GET", "/static/"+f, nil), 200)
 	}
 }
+
+func TestBranding(t *testing.T) {
+	e := newTestEnv(t)
+	info := func() map[string]any {
+		var m map[string]any
+		readJSON(t, e.do("GET", "/api/info", nil, nil, false), &m)
+		return m
+	}
+	if m := info(); m["name"] != "lite-cloud" || m["accent"] != "default" {
+		t.Fatalf("defaults: %v", m)
+	}
+	if css := bodyString(e.do("GET", "/brand.css", nil, nil, false)); strings.Contains(css, "--primary") {
+		t.Fatalf("default brand.css sets colours: %s", css)
+	}
+
+	// Signed-out users can't change it; bad values are refused.
+	expect(t, e.do("PUT", "/api/settings/branding", map[string]any{"name": "x"}, nil, false), 401)
+	expect(t, e.do("PUT", "/api/settings/branding", map[string]any{"accent": "chartreuse"}, nil, true), 400)
+	expect(t, e.do("PUT", "/api/settings/branding", map[string]any{"name": strings.Repeat("n", 41)}, nil, true), 400)
+
+	resp := e.do("PUT", "/api/settings/branding", map[string]any{"name": "  Smith  <Family>  Cloud ", "accent": "blue"}, nil, true)
+	expect(t, resp, 200)
+	resp.Body.Close()
+	if m := info(); m["name"] != "Smith <Family> Cloud" || m["accent"] != "blue" {
+		t.Fatalf("after change: %v", m)
+	}
+	css := e.do("GET", "/brand.css", nil, nil, false)
+	etag := css.Header.Get("ETag")
+	if body := bodyString(css); !strings.Contains(body, "--primary: oklch(0.546") || !strings.Contains(body, `data-theme="dark"`) {
+		t.Fatalf("brand.css: %s", body)
+	}
+	expect(t, e.do("GET", "/brand.css", nil, map[string]string{"If-None-Match": etag}, false), 304)
+	if page := bodyString(e.do("GET", "/", nil, nil, false)); !strings.Contains(page, "<title>Smith &lt;Family&gt; Cloud</title>") || !strings.Contains(page, `href="/brand.css"`) {
+		t.Fatalf("index title not branded / escaped:\n%s", page)
+	}
+
+	// Custom colour: a light colour gets dark text.
+	resp = e.do("PUT", "/api/settings/branding", map[string]any{"accent": "#FFD700"}, nil, true)
+	expect(t, resp, 200)
+	resp.Body.Close()
+	if body := bodyString(e.do("GET", "/brand.css", nil, nil, false)); !strings.Contains(body, "--primary: #ffd700; --primary-foreground: oklch(0.21") {
+		t.Fatalf("custom brand.css: %s", body)
+	}
+
+	// Empty strings reset; the settings survive a restart (a new Server on the same store).
+	resp = e.do("PUT", "/api/settings/branding", map[string]any{"name": ""}, nil, true)
+	expect(t, resp, 200)
+	resp.Body.Close()
+	if m := info(); m["name"] != "lite-cloud" || m["accent"] != "#ffd700" {
+		t.Fatalf("after reset: %v", m)
+	}
+	s2, err := New(e.srv.cfg, e.srv.store, e.srv.fs, e.srv.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := s2.branding(); b.Accent != "#ffd700" || b.Name != "lite-cloud" {
+		t.Fatalf("not persisted: %+v", b)
+	}
+}

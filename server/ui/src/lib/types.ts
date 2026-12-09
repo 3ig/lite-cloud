@@ -18,6 +18,7 @@ export interface User {
 
 export interface ServerInfo {
   name: string;
+  accent: string;
   version: string;
   base_url: string;
   webdav: boolean;

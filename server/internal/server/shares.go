@@ -201,7 +201,7 @@ func (s *Server) handleSharePage(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusGone
 		}
 	}
-	servePage(w, "share.html", status)
+	s.servePage(w, "share.html", status)
 }
 
 func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
