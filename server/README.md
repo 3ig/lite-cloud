@@ -34,6 +34,44 @@ All keys are documented in [`../deploy/config.example.toml`](../deploy/config.ex
 | `internal/store` | SQLite: users (bcrypt), tokens (SHA-256 hashed), share links |
 | `internal/thumbs` | Thumbnail generation and cache |
 | `internal/server` | HTTP handlers, auth, share links, WebDAV, embedded web UI (`web/`) |
+| `ui` | Web UI sources (TypeScript), built into `internal/server/web/static/` |
+
+## Web UI
+
+The web UI is [Preact](https://preactjs.com) + TypeScript in [`ui/src`](ui/src), styled
+after shadcn/ui (its zinc tokens, radii and focus rings, written as plain CSS: no
+Tailwind, no React). It has a light and a dark theme plus "follow the system".
+esbuild bundles it into `internal/server/web/static/`:
+
+| Source | Output | |
+|---|---|---|
+| `src/app.tsx` | `app.js` | the signed-in app (`index.html`) |
+| `src/share.tsx` | `share.js` | the public share page (`share.html`) |
+| `src/theme.ts` | `theme.js` | tiny script in `<head>` that sets the theme before the first paint |
+| `src/app.css` | `app.css` | all styles, both pages |
+
+```
+src/lib/   API client, types, formatting, theme
+src/ui/    design-system pieces: Button, Dialog (bottom sheet on phones), Menu
+           (action sheet on phones), Toast, layers (focus trap, Escape), Viewer
+src/app/   the app: state (signals), Shell, Files/Search/Shares/Trash/Settings views,
+           file actions, uploads
+```
+
+The bundles are **committed**, so building the Go binary never needs Node. After
+changing anything in `ui/src`:
+
+```bash
+cd ui
+npm ci               # once
+npm run check        # type check (tsc, strict)
+npm run build        # rebuild the bundles, then commit them with the sources
+npm run watch        # or rebuild on every save while working on the UI
+```
+
+CI fails if the committed bundles don't match the sources. Everything runs under the
+page CSP (`script-src 'self'; style-src 'self'`): no inline scripts or `<style>`
+elements; dynamic styles are set through the DOM (`element.style`).
 
 ## Design notes
 
@@ -46,5 +84,6 @@ All keys are documented in [`../deploy/config.example.toml`](../deploy/config.ex
   is written, fsynced, then the offset is committed. A cut-off chunk is truncated
   away, so the offset only moves by whole chunks.
 - **ffmpeg** gets the already opened file as `/dev/fd/3` and never sees a path.
-- **Web UI** is plain HTML/CSS/JS with a strict CSP (no inline scripts). Served files
+- **Web UI** is Preact + TypeScript compiled to one script per page, with a strict
+  CSP (no inline scripts or styles, no `eval`). Served files
   get a `sandbox` CSP so HTML files can't run scripts on the server's origin.

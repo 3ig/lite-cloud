@@ -787,7 +787,7 @@ func TestWebUIServed(t *testing.T) {
 	if !strings.Contains(bodyString(resp), "/static/app.js") {
 		t.Error("index.html")
 	}
-	for _, f := range []string{"app.js", "common.js", "share.js", "app.css", "icon.svg"} {
+	for _, f := range []string{"app.js", "share.js", "theme.js", "app.css", "icon.svg"} {
 		expect(t, e.public("GET", "/static/"+f, nil), 200)
 	}
 }

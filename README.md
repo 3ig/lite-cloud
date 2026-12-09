@@ -18,6 +18,8 @@ app tokens and share links, in a small SQLite file.
 
 ## Features
 
+- A clean web UI (Preact, shadcn-style) with light and dark themes, list and grid views,
+  and phone-friendly sheets and menus
 - Browse, view (photos, video and music with seeking, PDFs, text), download
 - Chunked, resumable uploads (32 MB chunks, atomic rename when finished)
 - Rename, move, new folder, delete to a trash (kept 30 days), restore

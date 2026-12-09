@@ -29,3 +29,26 @@ jobs:
         run: go test -race -count=1 ./...
       - name: Static build check
         run: CGO_ENABLED=0 go build -trimpath -o /tmp/lite-cloud ./cmd/lite-cloud && file /tmp/lite-cloud
+
+  # The web UI is TypeScript in server/ui. Its built bundles are committed (so a
+  # Go build never needs Node); this checks they type-check and are up to date.
+  web-ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/ui/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npm run check
+      - name: Bundles match the sources
+        run: |
+          npm run build
+          git diff --exit-code -- ../internal/server/web/static/ \
+            || { echo "::error::Run 'npm run build' in server/ui and commit the result"; exit 1; }

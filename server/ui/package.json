@@ -1,0 +1,20 @@
+{
+  "name": "lite-cloud-ui",
+  "private": true,
+  "description": "lite-cloud web UI (TypeScript). Builds into ../internal/server/web/static/, which the Go binary embeds.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@preact/signals": "2.11.4",
+    "lucide-preact": "1.89.0",
+    "preact": "11.3.0"
+  }
+}
