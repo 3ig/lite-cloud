@@ -2,9 +2,10 @@
 // and the public share page. Arrow keys / swipe move between files, Escape or
 // the browser's Back button closes.
 import { signal } from '@preact/signals';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from 'lucide-preact';
 import type { Entry } from '../lib/types';
+import { brandName } from '../lib/brand';
 import { fmtDateTime, fmtSize, kindOf } from '../lib/format';
 import { hasLayers } from './layers';
 import { Button, LinkButton } from './Button';
@@ -97,7 +98,9 @@ function Viewer({ items, index, urls }: { items: Entry[]; index: number; urls: U
         <LinkButton variant="ghost" size="icon" href={urls.file(e, false)} download aria-label="Download" title="Download"><Download /></LinkButton>
       </div>
       <div class="viewer-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <Content key={e.path} e={e} urls={urls} />
+        {kind === 'audio'
+          ? <AudioPlayer key="audio" items={items} index={i} urls={urls} onIndex={setI} />
+          : <Content key={e.path} e={e} urls={urls} />}
         {i > 0 && <button type="button" class="viewer-nav prev" aria-label="Previous" onClick={() => go(-1)}><ChevronLeft /></button>}
         {i < items.length - 1 && <button type="button" class="viewer-nav next" aria-label="Next" onClick={() => go(1)}><ChevronRight /></button>}
       </div>
@@ -110,15 +113,6 @@ function Content({ e, urls }: { e: Entry; urls: Urls }) {
   if (kind === 'image') return <img src={urls.file(e, true)} alt={e.name} />;
   if (kind === 'image-thumb') return <img src={urls.thumb(e, 1024)} alt={e.name} />;
   if (kind === 'video') return <video src={urls.file(e, true)} controls autoplay playsInline preload="metadata" />;
-  if (kind === 'audio') {
-    return (
-      <div class="nopreview">
-        <span class="big"><FileIcon entry={e} /></span>
-        <span class="name">{e.name}</span>
-        <audio src={urls.file(e, true)} controls autoplay preload="metadata" />
-      </div>
-    );
-  }
   if (kind === 'pdf' && !matchMedia('(hover: none)').matches) return <iframe src={urls.file(e, true)} title={e.name} />;
   if (kind === 'text' && e.size < 2 * 1024 * 1024) return <TextFile url={urls.file(e, true)} />;
   return (
@@ -129,6 +123,67 @@ function Content({ e, urls }: { e: Entry; urls: Urls }) {
       {kind === 'pdf'
         ? <LinkButton href={urls.file(e, true)} target="_blank" rel="noopener"><ExternalLink />Open PDF</LinkButton>
         : <LinkButton href={urls.file(e, false)} download><Download />Download</LinkButton>}
+    </div>
+  );
+}
+
+// Plays the audio files of the folder one after another. The next/previous
+// buttons of a car (Android Auto), a headset or the lock screen move between
+// tracks. All tracks share one <audio> element: replacing it would end the
+// phone's media session, and a page in the background may not start a new one.
+function AudioPlayer({ items, index, urls, onIndex }: { items: Entry[]; index: number; urls: Urls; onIndex: (i: number) => void }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  const e = items[index];
+  const src = urls.file(e, true);
+  const track = (d: 1 | -1): number => {
+    for (let n = index + d; n >= 0 && n < items.length; n += d) if (kindOf(items[n]) === 'audio') return n;
+    return -1;
+  };
+  const prev = track(-1), next = track(1);
+
+  // Layout effects run right away, also while the screen is off.
+  useLayoutEffect(() => {
+    const a = ref.current!;
+    a.src = src;
+    a.play().catch(() => { /* not allowed or not playable: the controls show it */ });
+  }, [src]);
+
+  useLayoutEffect(() => {
+    const ms = navigator.mediaSession;
+    if (!ms) return;
+    const a = ref.current!;
+    const folder = e.path.split('/').slice(-2, -1)[0] || '';
+    ms.metadata = new MediaMetadata({
+      title: e.name.replace(/\.[^.]+$/, ''),
+      artist: folder || brandName.value,
+      album: folder ? brandName.value : '',
+      artwork: e.thumb ? [{ src: new URL(urls.thumb(e, 512), location.href).href, type: 'image/jpeg' }] : [],
+    });
+    const on = (action: MediaSessionAction, fn: MediaSessionActionHandler | null) => {
+      try { ms.setActionHandler(action, fn); } catch { /* not supported by this browser */ }
+    };
+    on('play', () => { a.play().catch(() => {}); });
+    on('pause', () => a.pause());
+    on('seekto', d => { if (d.seekTime != null) a.currentTime = d.seekTime; });
+    on('nexttrack', next >= 0 ? () => onIndex(next) : null);
+    // Like other players: back to the start first, then to the track before.
+    on('previoustrack', () => { if (prev >= 0 && a.currentTime < 3) onIndex(prev); else a.currentTime = 0; });
+  }, [src, prev, next]);
+
+  useEffect(() => () => {
+    const ms = navigator.mediaSession;
+    if (!ms) return;
+    ms.metadata = null;
+    for (const action of ['play', 'pause', 'seekto', 'nexttrack', 'previoustrack'] as const) {
+      try { ms.setActionHandler(action, null); } catch { /* not supported by this browser */ }
+    }
+  }, []);
+
+  return (
+    <div class="nopreview">
+      <span class="big"><FileIcon entry={e} /></span>
+      <span class="name">{e.name}</span>
+      <audio ref={ref} controls preload="metadata" onEnded={() => { if (next >= 0) onIndex(next); }} />
     </div>
   );
 }

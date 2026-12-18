@@ -615,7 +615,8 @@ meaning the file.
 
 | Endpoint | |
 |---|---|
-| `GET /s/{token}` | HTML page (the web UI's share viewer). Status 200, 404 or 410. |
+| `GET /s/{token}` | HTML page (the web UI's share viewer). Status 200, 404 or 410. Has Open Graph tags, so chat and social apps show a card with the item's name, type and size. |
+| `GET /s/{token}/preview` | The picture for that card: a JPEG thumbnail of the shared file (or of a picture in the shared folder), otherwise the app icon (PNG). |
 | `GET /s/{token}/info` | `{"type": "file"\|"dir", "has_password": bool, "unlocked": bool, "expires_at": …, "entry": {…}}`. `entry` (name = shared item's name, path = `/`) is only present when unlocked. |
 | `POST /s/{token}/unlock` | Body `{"password": "…"}`. `204` sets an HttpOnly cookie, valid for 24 h (or until the link expires) and only for `/s/{token}`. Wrong password → `401 invalid_password`. 10 failures per IP in 15 minutes → `429`. |
 | `GET /s/{token}/list?path=/sub` | Folder shares only. `{"path": "/sub", "entries": [ …entry objects, paths relative to the share… ]}`. |
@@ -623,8 +624,10 @@ meaning the file.
 | `GET /s/{token}/thumb?path=…&size=256` | Like `/api/fs/thumb`. |
 | `GET /s/{token}/zip?path=/sub` | Folder shares only. Like `/api/fs/zip`. At `/` the zip is named after the shared folder. |
 
-For a password-protected link, every endpoint except `/s/{token}`, `/info` and
-`/unlock` answers `401 share_locked` until the unlock cookie is present.
+For a password-protected link, every endpoint except `/s/{token}`, `/info`,
+`/preview` and `/unlock` answers `401 share_locked` until the unlock cookie is
+present. The card of a protected link never shows the item's name or picture,
+only that the link needs a password.
 
 ## WebDAV
 

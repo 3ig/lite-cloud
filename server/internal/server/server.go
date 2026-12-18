@@ -164,6 +164,7 @@ func (s *Server) routes() http.Handler {
 	// Public share links
 	mux.HandleFunc("GET /s/{token}", s.handleSharePage)
 	mux.HandleFunc("GET /s/{token}/info", s.handleShareInfo)
+	mux.HandleFunc("GET /s/{token}/preview", s.handleSharePreview)
 	mux.HandleFunc("POST /s/{token}/unlock", s.handleShareUnlock)
 	mux.HandleFunc("GET /s/{token}/list", s.handleShareList2)
 	mux.HandleFunc("GET /s/{token}/file", s.handleShareFile)

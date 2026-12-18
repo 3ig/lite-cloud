@@ -24,9 +24,11 @@ app tokens and share links, in a small SQLite file.
 - Chunked, resumable uploads (32 MB chunks, atomic rename when finished)
 - Rename, move, new folder, delete to a trash (kept 30 days), restore
 - Search by name (streamed results)
+- Music plays track after track, with next/previous from the car, headset or lock screen
 - Thumbnails: images in pure Go, video, audio covers and HEIC via ffmpeg if installed
 - Share links for a file or folder: 128-bit tokens, optional expiry and password,
-  preview, download, zip of a folder
+  preview, download, zip of a folder, and a proper card (name, size,
+  picture) when the link is sent in a chat app
 - Installable as an app from the browser (a PWA): add it to the home screen for its own
   icon and window, and on Android share files into it from any app's share sheet
 - App tokens (revocable) for the Android app, scripts and WebDAV

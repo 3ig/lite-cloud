@@ -195,13 +195,15 @@ func notFoundIfMissing(err error) error {
 
 func (s *Server) handleSharePage(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
-	if _, err := s.loadShare(r, false); err != nil {
+	sh, err := s.loadShare(r, false)
+	if err != nil {
+		sh = nil // an expired link no longer says what it was
 		status = http.StatusNotFound
 		if errors.Is(err, errShareGone) {
 			status = http.StatusGone
 		}
 	}
-	s.servePage(w, "share.html", status)
+	s.servePage(w, "share.html", status, s.shareMeta(r, sh))
 }
 
 func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {

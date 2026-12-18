@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"log/slog"
 	"net"
@@ -1104,4 +1106,70 @@ func TestDiskUsage(t *testing.T) {
 	resp = e.do("GET", "/api/fs/usage", nil, nil, false)
 	expect(t, resp, 401)
 	resp.Body.Close()
+}
+
+// A shared link carries Open Graph tags for chat apps, which must never give
+// away what a protected or expired link points to.
+func TestSharePreview(t *testing.T) {
+	e := newTestEnv(t)
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 40, 30))); err != nil {
+		t.Fatal(err)
+	}
+	e.write(`trip/a "b" <c>.png`, img.String())
+	e.write("trip/notes.txt", "hello")
+	e.write("docs/report.pdf", strings.Repeat("x", 2048))
+
+	page := func(sh shareResp, status int) string {
+		resp := e.public("GET", "/s/"+sh.Token, nil)
+		expect(t, resp, status)
+		return bodyString(resp)
+	}
+	has := func(body string, want ...string) {
+		t.Helper()
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("missing %s in:\n%s", w, body)
+			}
+		}
+	}
+	preview := func(sh shareResp, want string) {
+		t.Helper()
+		resp := e.public("GET", "/s/"+sh.Token+"/preview", nil)
+		expect(t, resp, 200)
+		resp.Body.Close()
+		if ct := resp.Header.Get("Content-Type"); ct != want {
+			t.Errorf("preview is %s, want %s", ct, want)
+		}
+	}
+
+	photo := e.share(map[string]any{"path": `/trip/a "b" <c>.png`})
+	has(page(photo, 200), `property="og:title" content="a &#34;b&#34; &lt;c&gt;.png"`, "Photo · ",
+		`content="http://cloud.test/s/`+photo.Token+`/preview"`, "summary_large_image")
+	preview(photo, "image/jpeg")
+
+	folder := e.share(map[string]any{"path": "/trip"})
+	has(page(folder, 200), `content="trip"`, "Folder · 2 items · Shared via lite-cloud")
+	preview(folder, "image/jpeg")
+
+	pdf := e.share(map[string]any{"path": "/docs/report.pdf"})
+	has(page(pdf, 200), "PDF file · 2.0 KB", `content="summary"`)
+	preview(pdf, "image/png")
+
+	locked := e.share(map[string]any{"path": "/trip", "password": "s3cret!"})
+	b := page(locked, 200)
+	has(b, "Password-protected link")
+	if strings.Contains(b, "trip") || strings.Contains(b, "items") {
+		t.Error("protected link gives away its content")
+	}
+	preview(locked, "image/png")
+
+	gone := e.share(map[string]any{"path": "/docs/report.pdf", "expires_in": 60})
+	e.srv.now = func() time.Time { return time.Now().Add(time.Hour) }
+	b = page(gone, 410)
+	has(b, "Link not available")
+	if strings.Contains(b, "report") {
+		t.Error("expired link gives away its name")
+	}
+	expect(t, e.public("GET", "/s/"+gone.Token+"/preview", nil), 410)
 }
