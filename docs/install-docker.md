@@ -126,8 +126,8 @@ release list (`api.github.com`) for the newest version. It sends no data about
 your server beyond its version in the User-Agent, and never installs anything.
 To turn it off, set `LITE_CLOUD_UPDATE_CHECK=false`.
 
-To pin a version, use a tag such as `ghcr.io/3ig/lite-cloud:0.1.0` instead of
-`latest`, or `0.1` to get patch releases only.
+To pin a version, use a tag such as `ghcr.io/3ig/lite-cloud:0.5.1` instead of
+`latest`, or `0.5` to get patch releases only.
 
 ## Backups
 

@@ -35,4 +35,13 @@ the sources. See [server/README.md](server/README.md) for the code layout and th
 - Keep the page CSP intact: no inline scripts or `<style>` elements.
 - Run `gofmt` and the commands above before pushing.
 
+## Releases
+
+Pushing a tag `server-vX.Y.Z` builds static linux/amd64 and linux/arm64 binaries,
+attaches them to a GitHub release, and publishes the image `ghcr.io/3ig/lite-cloud`
+with the tags `X.Y.Z`, `X.Y` and `latest`
+([server-release.yml](.github/workflows/server-release.yml)).
+
+## Security
+
 Security issues: see [SECURITY.md](SECURITY.md) instead.

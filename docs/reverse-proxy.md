@@ -3,7 +3,7 @@
 A reverse proxy in front of lite-cloud adds HTTPS and a domain name. Any proxy
 works if it allows a few things:
 
-- **Big request bodies.** The web UI and the Android app upload in 32 MB chunks,
+- **Big request bodies.** The web interface uploads in 32 MB chunks,
   and the server accepts up to 64 MB per chunk. WebDAV clients upload a whole file
   in one request, so allow unlimited bodies if you use WebDAV.
 - **Streaming in both directions.** Don't buffer uploads or downloads. Search
@@ -48,7 +48,7 @@ server {
     ssl_certificate     /etc/letsencrypt/live/cloud.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/cloud.example.com/privkey.pem;
 
-    client_max_body_size 0;          # no limit (WebDAV); at least 80m for the app
+    client_max_body_size 0;          # no limit (WebDAV); at least 80m without it
     proxy_request_buffering off;     # stream uploads straight through
     proxy_buffering off;             # stream downloads and search results
     proxy_read_timeout 1h;

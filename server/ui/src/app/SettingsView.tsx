@@ -240,7 +240,7 @@ function Tokens() {
   };
 
   return (
-    <Card title="App tokens" description="Long-lived passwords for the Android app, scripts and WebDAV. Each one can be revoked on its own.">
+    <Card title="App tokens" description="Long-lived passwords for WebDAV, scripts and other apps. Each one can be revoked on its own.">
       <div class="stack">
         {created && (
           <div class="alert alert-success">

@@ -1,6 +1,6 @@
 # lite-cloud HTTP API
 
-This is the reference for clients (the Android app, scripts). It describes server
+This is the reference for clients (apps, scripts). It describes server
 version 0.1. Everything here is implemented in `server/internal/server` and covered
 by tests in `server_test.go`.
 
@@ -81,7 +81,7 @@ There are two kinds of credentials:
 
 | Kind | How it's sent | Lifetime | Used by |
 |---|---|---|---|
-| **App token** | `Authorization: Bearer lc_…` | Until revoked | The Android app, scripts, WebDAV password |
+| **App token** | `Authorization: Bearer lc_…` | Until revoked | Apps, scripts, WebDAV password |
 | **Session** | `lc_session` cookie (HttpOnly) | 30 days | The web UI |
 
 Tokens are opaque strings starting with `lc_` (about 46 characters). Only their

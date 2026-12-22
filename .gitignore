@@ -2,10 +2,3 @@
 /server/dist/
 *.test
 .DS_Store
-# Android (later)
-/android/.gradle/
-/android/build/
-/android/app/build/
-/android/local.properties
-*.keystore
-*.jks

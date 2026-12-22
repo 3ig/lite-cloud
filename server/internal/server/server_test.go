@@ -1022,7 +1022,7 @@ func TestUpdateCheck(t *testing.T) {
 		io.WriteString(w, `[
 			{"tag_name":"server-v0.3.0-rc1","html_url":"https://github.com/x/rc","prerelease":true},
 			{"tag_name":"server-v0.4.0","html_url":"https://github.com/x/draft","draft":true},
-			{"tag_name":"android-v9.0.0","html_url":"https://github.com/x/android"},
+			{"tag_name":"other-v9.0.0","html_url":"https://github.com/x/other"},
 			{"tag_name":"server-v0.2.10","html_url":"https://github.com/3ig/lite-cloud/releases/tag/server-v0.2.10"},
 			{"tag_name":"server-v0.2.9","html_url":"https://github.com/x/old"},
 			{"tag_name":"server-v0.1.0","html_url":"https://github.com/x/current"}

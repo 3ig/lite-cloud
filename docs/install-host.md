@@ -38,7 +38,7 @@ This guide uses `/srv/lite-cloud`. Change the paths to suit your system, and kee
 the [releases page](https://github.com/3ig/lite-cloud/releases), check it and unpack it:
 
 ```bash
-VERSION=v0.1.0                       # the latest release
+VERSION=v0.5.1                       # the latest release
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 curl -LO https://github.com/3ig/lite-cloud/releases/download/server-$VERSION/lite-cloud-$VERSION-linux-$ARCH.tar.gz
 curl -LO https://github.com/3ig/lite-cloud/releases/download/server-$VERSION/SHA256SUMS
